@@ -333,11 +333,13 @@
   }
 
   function filaAhorro(a) {
-    var pct = a.objetivo > 0 ? Math.min(100, a.aportado / a.objetivo * 100) : (a.aportado > 0 ? 100 : 0);
-    var h = '<div class="mrow"><div class="mtop"><span>' + nombreMes(a.mes) + '</span><button class="amt" data-act="objetivo" data-id="' + a.mes + '" aria-label="Cambiar objetivo de ' + C.nombreMes(a.mes) + '">' + fmt0(a.aportado) + ' / ' + fmt0(a.objetivo) + '</button></div>' +
+    // Lo ahorrado de verdad: lo aportado menos lo que has sacado (lo devuelto ya está en lo aportado)
+    var pct = a.objetivo > 0 ? Math.max(0, Math.min(100, a.neto / a.objetivo * 100)) : (a.neto > 0 ? 100 : 0);
+    var h = '<div class="mrow"><div class="mtop"><span>' + nombreMes(a.mes) + '</span><button class="amt" data-act="objetivo" data-id="' + a.mes + '" aria-label="Cambiar objetivo de ' + C.nombreMes(a.mes) + '">' + fmt0(a.neto) + ' / ' + fmt0(a.objetivo) + '</button></div>' +
       '<div class="bar"><i class="' + (pct >= 100 ? 'ok' : '') + '" style="width:' + pct + '%"></i></div>';
-    if (a.retirado > 0) h += '<div class="mline"><span class="k">Retirado a Santander</span><b class="amt neg">−' + fmt(a.retirado) + '</b></div>';
-    if (a.interesesOk) {
+    if (a.previo) {
+      // Mes anterior a empezar con la app: solo cuenta el ahorro transferido después
+    } else if (a.interesesOk) {
       h += '<div class="mline"><span class="k">Intereses <button class="amt" data-act="intereses" data-id="' + a.mes + '">' + fmt(a.intereses) + '</button></span>' + sw(true, 'int-off', 'data-id="' + a.mes + '" aria-label="Intereses recibidos"', 'green') + '</div>';
     } else if (a.mesTerminado) {
       h += '<div class="mline"><span class="k">Intereses (estimado) <b class="amt">' + fmt(a.interesEstimado || 0) + '</b></span>' + sw(false, 'int-on', 'data-id="' + a.mes + '" aria-label="Intereses recibidos"', 'green') + '</div>';
@@ -714,6 +716,11 @@
       return { debia: debia, sobra: Math.max(0, cent(f.importe) - debia) };
     }
     function pista() {
+      if (f.tipo === 'transferencia' && f.dir === 'st') {
+        var ma = C.mesAhorro({ previsto: f.previsto, concepto: (f.concepto || '').trim() || placeholderConcepto(), fecha: f.fecha || t });
+        return 'Cuenta como ahorro de ' + C.nombreMes(ma) + (ma.slice(0, 4) !== (f.fecha || t).slice(0, 4) ? ' ' + ma.slice(0, 4) : '') +
+          '. Para que cuente en otro mes, pon en el concepto «Ahorro» y el mes (p. ej. «Ahorro octubre»).';
+      }
       if (f.tipo === 'ingreso' && f.salda && cent(f.importe)) {
         var ex = excesoPago();
         if (!ex.sobra) return '';

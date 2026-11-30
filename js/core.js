@@ -301,6 +301,22 @@ var HuchaCore = (function () {
     if (String(m.previsto || '').indexOf('fijo:ahorro:') === 0) return true;
     return num(m.importe) >= objetivoMes(st, mesDe(m.fecha)) / 2;
   }
+  /**
+   * Mes al que cuenta una transferencia a Trade como ahorro: el de la previsión que marcaste
+   * («fijo:ahorro:AAAA-MM»), el que diga el concepto («Ahorro octubre», si es ese mes o hasta dos antes)
+   * o, si no, el de su fecha. Así el ahorro de octubre transferido el 2 de noviembre cuenta en octubre.
+   */
+  function mesAhorro(m) {
+    var p = /^fijo:ahorro:(\d{4}-\d{2})$/.exec(String(m.previsto || ''));
+    if (p) return p[1];
+    var mc = mesDe(m.fecha), c = /^\s*ahorro\s+(?:de\s+)?([a-záéíóú]+)/i.exec(String(m.concepto || ''));
+    if (c) {
+      var nombre = c[1].toLowerCase(), cand = mc;
+      for (var k = 0; k < 3; k++, cand = mesAnt(cand)) if (nombreMes(cand) === nombre) return cand;
+    }
+    return mc;
+  }
+
   /** Por cada retirada de Trade, cuánto se ha vuelto a reponer después (en orden: lo primero que sacas, lo primero que repones). */
   function repuestoPorRetirada(st) {
     var cola = [], rep = {};
@@ -323,30 +339,20 @@ var HuchaCore = (function () {
   function ahorroMes(st, mes, hoy) {
     var fila = filaAhorro(st, mes) || {}, aportado = 0, retirado = 0;
     var movs = (st.movimientos || []).filter(function (m) { return m.tipo === 'transferencia'; });
-    movs.forEach(function (m) {
-      if (mesDe(m.fecha) !== mes) return;
-      if (m.destino === TRADE) aportado += num(m.importe);
-      else if (m.cuenta === TRADE) retirado += num(m.importe);
-    });
-    // Cada retirada cuenta para el mes de la última aportación anterior (si es de ese mes o del anterior);
-    // si no la hay, para su propio mes.
-    var fechasAporte = movs.filter(function (m) { return esAporteMensual(st, m); }).map(function (m) { return m.fecha; }).sort();
-    function mesDeRetirada(f) {
-      var ult = null;
-      fechasAporte.forEach(function (x) { if (x <= f) ult = x; });
-      var mr = mesDe(f);
-      return ult && (mesDe(ult) === mr || mesSig(mesDe(ult)) === mr) ? mesDe(ult) : mr;
-    }
-    var retiradas = movs.filter(function (m) { return m.cuenta === TRADE && mesDeRetirada(m.fecha) === mes; });
+    movs.forEach(function (m) { if (m.destino === TRADE && mesAhorro(m) === mes) aportado += num(m.importe); });
+    // Cada retirada cuenta en el mes en que la haces
+    var retiradas = movs.filter(function (m) { return m.cuenta === TRADE && mesDe(m.fecha) === mes; });
+    retiradas.forEach(function (m) { retirado += num(m.importe); });
     var rep = repuestoPorRetirada(st), repuesto = 0, sinReponer = 0;
     retiradas.forEach(function (m) { var u = rep[m.id] || 0; repuesto += u; sinReponer += num(m.importe) - u; });
     sinReponer = r2(sinReponer);
     var confirmado = !!fila.interesesOk && fila.intereses !== '' && fila.intereses != null;
+    var previo = mes < mesInicio(st, hoy); // antes de empezar a usar la app: sin intereses que estimar
     return {
       mes: mes, objetivo: objetivoMes(st, mes), objetivoPropio: fila.objetivo !== undefined && fila.objetivo !== '' && fila.objetivo != null,
       aportado: r2(aportado), retirado: r2(retirado), neto: r2(aportado - retirado),
       interesesOk: confirmado, intereses: confirmado ? num(fila.intereses) : null,
-      interesEstimado: interesEstimado(st, mes, hoy), mesTerminado: !!hoy && finDeMes(mes) < hoy,
+      interesEstimado: previo ? null : interesEstimado(st, mes, hoy), previo: previo, mesTerminado: !!hoy && finDeMes(mes) < hoy,
       estado: fila.estado === 'si' || fila.estado === 'no' ? fila.estado : '',
       retiradas: retiradas, repuesto: r2(repuesto), sinReponer: sinReponer,
       aviso: sinReponer > 0.004 // queda algo por reponer
@@ -354,7 +360,12 @@ var HuchaCore = (function () {
   }
 
   function resumenAhorro(st, hoy) {
-    var meses = rangoMeses(mesInicio(st, hoy), mesDe(hoy)).map(function (m) { return ahorroMes(st, m, hoy); });
+    // Empieza antes del inicio si hay ahorro de un mes anterior transferido después (p. ej. «Ahorro octubre» el 2 nov)
+    var ini = mesInicio(st, hoy);
+    (st.movimientos || []).forEach(function (m) {
+      if (m.tipo === 'transferencia' && m.destino === TRADE && m.fecha >= ini + '-01') { var ma = mesAhorro(m); if (ma < ini) ini = ma; }
+    });
+    var meses = rangoMeses(ini, mesDe(hoy)).map(function (m) { return ahorroMes(st, m, hoy); });
     var aportado = num(cfg(st, 'saldoInicialTrade', 0)), intereses = 0;
     meses.forEach(function (a) { aportado += a.neto; if (a.interesesOk) intereses += a.intereses; });
     return { meses: meses, aportado: r2(aportado), intereses: r2(intereses), total: saldo(st, TRADE) };
@@ -364,7 +375,8 @@ var HuchaCore = (function () {
   function resumenMes(st, mes) {
     var r = { mes: mes, ingresos: 0, nomina: 0, gastos: 0, ahorro: 0, porCategoria: {}, fueraPrevision: 0, movimientos: 0 };
     (st.movimientos || []).forEach(function (m) {
-      if (mesDe(m.fecha) !== mes) return;
+      // El ahorro cuenta en el mes al que corresponde; lo demás, en el de su fecha
+      if ((m.tipo === 'transferencia' && m.destino === TRADE ? mesAhorro(m) : mesDe(m.fecha)) !== mes) return;
       r.movimientos++;
       if (m.tipo === 'ingreso' && !m.pagaDeuda) { r.ingresos += num(m.importe); if (m.cat === 'Nómina') r.nomina += num(m.importe); }
       else if (m.tipo === 'gasto') {
@@ -471,7 +483,7 @@ var HuchaCore = (function () {
     parteMia: parteMia, devuelto: devuelto, neto: neto, efecto: efecto, saldo: saldo,
     categoriasBase: categoriasBase, icono: icono,
     ocurrencias: ocurrencias, prevision: prevision, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
-    deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
+    deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
     filaAhorro: filaAhorro, interesEstimado: interesEstimado, ahorroMes: ahorroMes, resumenAhorro: resumenAhorro, mesInicio: mesInicio,
     resumenMes: resumenMes, aplicarOps: aplicarOps, estadoEjemplo: estadoEjemplo
   };
