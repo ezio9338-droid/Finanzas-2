@@ -292,20 +292,55 @@ var HuchaCore = (function () {
 
   function mesInicio(st, hoy) { return mesDe(cfg(st, 'fechaInicio', hoy)); }
 
+  /**
+   * ¿Es la aportación del mes? La que se marca desde la previsión, o una transferencia a Trade de al menos
+   * la mitad del objetivo. Las más pequeñas se tratan como reposición de lo que hayas sacado.
+   */
+  function esAporteMensual(st, m) {
+    if (m.destino !== TRADE) return false;
+    if (String(m.previsto || '').indexOf('fijo:ahorro:') === 0) return true;
+    return num(m.importe) >= objetivoMes(st, mesDe(m.fecha)) / 2;
+  }
+  /** Por cada retirada de Trade, cuánto se ha vuelto a reponer después (en orden: lo primero que sacas, lo primero que repones). */
+  function repuestoPorRetirada(st) {
+    var cola = [], rep = {};
+    (st.movimientos || []).filter(function (m) { return m.tipo === 'transferencia' && (m.cuenta === TRADE || m.destino === TRADE); })
+      .sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.act || 0) - (b.act || 0); })
+      .forEach(function (m) {
+        if (m.cuenta === TRADE) { rep[m.id] = 0; cola.push({ id: m.id, pend: num(m.importe) }); return; }
+        if (esAporteMensual(st, m)) return;
+        var resto = num(m.importe);
+        while (resto > 0.004 && cola.length) {
+          var r = cola[0], u = Math.min(r.pend, resto);
+          r.pend -= u; resto -= u; rep[r.id] += u;
+          if (r.pend < 0.005) cola.shift();
+        }
+      });
+    return rep;
+  }
+
   /** Datos de un mes de ahorro. */
   function ahorroMes(st, mes, hoy) {
-    var fila = filaAhorro(st, mes) || {}, aportado = 0, retirado = 0, aportes = [];
+    var fila = filaAhorro(st, mes) || {}, aportado = 0, retirado = 0;
     var movs = (st.movimientos || []).filter(function (m) { return m.tipo === 'transferencia'; });
     movs.forEach(function (m) {
       if (mesDe(m.fecha) !== mes) return;
-      if (m.destino === TRADE) { aportado += num(m.importe); aportes.push(m.fecha); }
+      if (m.destino === TRADE) aportado += num(m.importe);
       else if (m.cuenta === TRADE) retirado += num(m.importe);
     });
-    // Retiradas desde la aportación de este mes hasta la del mes siguiente (o hasta hoy)
-    aportes.sort();
-    var desde = aportes[0] || (mes + '-01'), sig = mesSig(mes), hasta = null;
-    movs.forEach(function (m) { if (m.destino === TRADE && mesDe(m.fecha) === sig && (!hasta || m.fecha < hasta)) hasta = m.fecha; });
-    var retiradas = movs.filter(function (m) { return m.cuenta === TRADE && m.fecha >= desde && (!hasta || m.fecha < hasta); });
+    // Cada retirada cuenta para el mes de la última aportación anterior (si es de ese mes o del anterior);
+    // si no la hay, para su propio mes.
+    var fechasAporte = movs.filter(function (m) { return esAporteMensual(st, m); }).map(function (m) { return m.fecha; }).sort();
+    function mesDeRetirada(f) {
+      var ult = null;
+      fechasAporte.forEach(function (x) { if (x <= f) ult = x; });
+      var mr = mesDe(f);
+      return ult && (mesDe(ult) === mr || mesSig(mesDe(ult)) === mr) ? mesDe(ult) : mr;
+    }
+    var retiradas = movs.filter(function (m) { return m.cuenta === TRADE && mesDeRetirada(m.fecha) === mes; });
+    var rep = repuestoPorRetirada(st), repuesto = 0, sinReponer = 0;
+    retiradas.forEach(function (m) { var u = rep[m.id] || 0; repuesto += u; sinReponer += num(m.importe) - u; });
+    sinReponer = r2(sinReponer);
     var confirmado = !!fila.interesesOk && fila.intereses !== '' && fila.intereses != null;
     return {
       mes: mes, objetivo: objetivoMes(st, mes), objetivoPropio: fila.objetivo !== undefined && fila.objetivo !== '' && fila.objetivo != null,
@@ -313,7 +348,8 @@ var HuchaCore = (function () {
       interesesOk: confirmado, intereses: confirmado ? num(fila.intereses) : null,
       interesEstimado: interesEstimado(st, mes, hoy), mesTerminado: !!hoy && finDeMes(mes) < hoy,
       estado: fila.estado === 'si' || fila.estado === 'no' ? fila.estado : '',
-      retiradas: retiradas
+      retiradas: retiradas, repuesto: r2(repuesto), sinReponer: sinReponer,
+      aviso: sinReponer > 0.004 // queda algo por reponer
     };
   }
 

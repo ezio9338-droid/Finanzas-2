@@ -312,10 +312,11 @@
     h += '<div class="hero tr"><span class="label">Trade Republic · total</span><span class="big amt">' + fmt(ra.total) + '</span>' +
       '<div class="pair"><div>Aportado<b class="amt">' + fmt(ra.aportado) + '</b></div><div>Intereses<b class="amt">' + fmt(ra.intereses) + '</b></div></div></div>';
     ra.meses.forEach(function (a) {
-      if (a.estado || !a.retiradas.length) return;
-      a.retiradas.forEach(function (r) {
-        h += '<div class="alert red">⚠️<div class="grow">El <b class="k">' + fCorta(r.fecha) + '</b> pasaste <b class="k">' + fmt(r.importe) + '</b> de Trade Republic a Santander. Revisa el ahorro de ' + C.nombreMes(a.mes) + '.</div></div>';
-      });
+      if (a.estado || !a.aviso) return;
+      var txt = a.retiradas.map(function (r) { return '<b class="k">' + fmt(r.importe) + '</b> el ' + fCorta(r.fecha); }).join(', ');
+      h += '<div class="alert red">⚠️<div class="grow">Pasaste ' + txt + ' de Trade Republic a Santander' +
+        (a.repuesto > 0 ? ' y has devuelto <b class="k">' + fmt(a.repuesto) + '</b>; faltan <b class="k">' + fmt(a.sinReponer) + '</b>' : '') +
+        '. Revisa el ahorro de ' + C.nombreMes(a.mes) + '.</div></div>';
     });
     var porAnio = {};
     ra.meses.forEach(function (a) { (porAnio[a.mes.slice(0, 4)] = porAnio[a.mes.slice(0, 4)] || []).push(a); });
@@ -347,7 +348,11 @@
       [['', 'p', 'Pendiente'], ['si', 'y', '✓ Cumplido'], ['no', 'n', '✗ No']].map(function (o) {
         return '<button class="' + o[1] + (a.estado === o[0] ? ' on' : '') + '" role="radio" aria-checked="' + (a.estado === o[0]) + '" data-act="estado" data-id="' + a.mes + '" data-v="' + o[0] + '">' + o[2] + '</button>';
       }).join('') + '</div></div>';
-    if (a.retiradas.length) h += '<div class="mwarn">⚠️ ' + a.retiradas.map(function (r) { return 'Sacaste ' + fmt(r.importe) + ' el ' + fCorta(r.fecha); }).join(' · ') + '</div>';
+    if (a.retiradas.length) {
+      var sac = a.retiradas.map(function (r) { return 'Sacaste ' + fmt(r.importe) + ' el ' + fCorta(r.fecha); }).join(' · ');
+      if (a.sinReponer < 0.005) h += '<div class="mwarn ok">↩️ ' + sac + ' · ya lo has devuelto</div>';
+      else h += '<div class="mwarn">⚠️ ' + sac + (a.repuesto > 0 ? ' · devuelto ' + fmt(a.repuesto) : '') + '</div>';
+    }
     return h + '</div>';
   }
 

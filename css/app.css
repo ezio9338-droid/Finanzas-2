@@ -204,6 +204,7 @@ details.done-list .item { border-top: 1px solid var(--line); }
 .tri button.on.y { background: var(--pos); color: #fff; font-weight: 600; }
 .tri button.on.n { background: var(--neg); color: #fff; font-weight: 600; }
 .mwarn { font-size: 12.5px; color: var(--neg); }
+.mwarn.ok { color: var(--muted); }
 
 /* ---------- Estadísticas ---------- */
 .hbar { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 16px; font-size: 14px; }
