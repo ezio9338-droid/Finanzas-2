@@ -116,6 +116,9 @@ button { cursor: pointer; }
 details.done-list > summary { list-style: none; cursor: pointer; padding: 11px 16px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
 details.done-list > summary::-webkit-details-marker { display: none; }
 details.done-list > summary::after { content: ' ›'; }
+.explica { padding: 2px 16px 12px; font-size: 14px; }
+.explica p { margin: 10px 0 6px; line-height: 1.45; }
+.explica .mline { padding: 3px 0; }
 details.done-list[open] > summary::after { content: ' ⌄'; }
 details.done-list .item { border-top: 1px solid var(--line); }
 
