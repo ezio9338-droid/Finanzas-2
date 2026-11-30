@@ -333,10 +333,10 @@
   }
 
   function filaAhorro(a) {
-    var pct = a.objetivo > 0 ? Math.min(100, a.aportado / a.objetivo * 100) : (a.aportado > 0 ? 100 : 0);
-    var h = '<div class="mrow"><div class="mtop"><span>' + nombreMes(a.mes) + '</span><button class="amt" data-act="objetivo" data-id="' + a.mes + '" aria-label="Cambiar objetivo de ' + C.nombreMes(a.mes) + '">' + fmt0(a.aportado) + ' / ' + fmt0(a.objetivo) + '</button></div>' +
+    // Lo ahorrado de verdad: lo aportado menos lo que has sacado (lo devuelto ya está en lo aportado)
+    var pct = a.objetivo > 0 ? Math.max(0, Math.min(100, a.neto / a.objetivo * 100)) : (a.neto > 0 ? 100 : 0);
+    var h = '<div class="mrow"><div class="mtop"><span>' + nombreMes(a.mes) + '</span><button class="amt" data-act="objetivo" data-id="' + a.mes + '" aria-label="Cambiar objetivo de ' + C.nombreMes(a.mes) + '">' + fmt0(a.neto) + ' / ' + fmt0(a.objetivo) + '</button></div>' +
       '<div class="bar"><i class="' + (pct >= 100 ? 'ok' : '') + '" style="width:' + pct + '%"></i></div>';
-    if (a.retirado > 0) h += '<div class="mline"><span class="k">Retirado a Santander</span><b class="amt neg">−' + fmt(a.retirado) + '</b></div>';
     if (a.previo) {
       // Mes anterior a empezar con la app: solo cuenta el ahorro transferido después
     } else if (a.interesesOk) {

@@ -339,22 +339,10 @@ var HuchaCore = (function () {
   function ahorroMes(st, mes, hoy) {
     var fila = filaAhorro(st, mes) || {}, aportado = 0, retirado = 0;
     var movs = (st.movimientos || []).filter(function (m) { return m.tipo === 'transferencia'; });
-    movs.forEach(function (m) {
-      if (mesDe(m.fecha) !== mes) return;
-      if (m.cuenta === TRADE) retirado += num(m.importe);
-    });
     movs.forEach(function (m) { if (m.destino === TRADE && mesAhorro(m) === mes) aportado += num(m.importe); });
-    // Cada retirada cuenta para el mes de la última aportación anterior (si es de ese mes o del anterior);
-    // si no la hay, para su propio mes.
-    var aportesM = movs.filter(function (m) { return esAporteMensual(st, m); })
-      .map(function (m) { return { fecha: m.fecha, mes: mesAhorro(m) }; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0; });
-    function mesDeRetirada(f) {
-      var ult = null;
-      aportesM.forEach(function (x) { if (x.fecha <= f) ult = x; });
-      var mr = mesDe(f);
-      return ult && (ult.mes === mr || mesSig(ult.mes) === mr) ? ult.mes : mr;
-    }
-    var retiradas = movs.filter(function (m) { return m.cuenta === TRADE && mesDeRetirada(m.fecha) === mes; });
+    // Cada retirada cuenta en el mes en que la haces
+    var retiradas = movs.filter(function (m) { return m.cuenta === TRADE && mesDe(m.fecha) === mes; });
+    retiradas.forEach(function (m) { retirado += num(m.importe); });
     var rep = repuestoPorRetirada(st), repuesto = 0, sinReponer = 0;
     retiradas.forEach(function (m) { var u = rep[m.id] || 0; repuesto += u; sinReponer += num(m.importe) - u; });
     sinReponer = r2(sinReponer);
