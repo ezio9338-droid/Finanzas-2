@@ -471,14 +471,31 @@
     }).join('') + '</div><div class="collabels">' + ult.map(function (m) { return '<span>' + cap(MESES[+m.slice(5) - 1]) + '</span>'; }).join('') + '</div>' +
       '<div class="legend"><span><i style="background:var(--pos)"></i>Ingresos</span><span><i style="background:var(--acc2)"></i>Gastos</span></div></div>';
 
+    // El ahorro a Trade no entra en estas cuentas (va en Ahorro), igual que en «Te quedaría».
     var rp = C.resumenPrevision(V, mes, t), realH = 0, prevH = 0;
-    rp.lineas.forEach(function (l) { if (l.hecho) { realH += C.neto(l.hecho); prevH += l.importe; } });
+    var gastosPrev = rp.lineas.filter(function (l) { return !l.esAhorro; }), ahorroL = rp.lineas.filter(function (l) { return l.esAhorro; })[0];
+    gastosPrev.forEach(function (l) { if (l.hecho) { realH += C.neto(l.hecho); prevH += l.importe; } });
+    var fueraMovs = V.movimientos.filter(function (m) { return m.tipo === 'gasto' && !m.previsto && C.mesDe(m.fecha) === mes && C.parteMia(m) > 0; })
+      .sort(function (x, y) { return C.parteMia(y) - C.parteMia(x); });
     var fuera = C.resumenMes(V, mes).fueraPrevision;
+    var filaE = function (izq, sub, der, cls) { return '<div class="mline"><span>' + izq + (sub ? ' <small class="mut">' + sub + '</small>' : '') + '</span><b class="amt' + (cls ? ' ' + cls : '') + '">' + der + '</b></div>'; };
+    var expl = '<details class="done-list"><summary>¿De dónde sale?</summary><div class="explica">' +
+      '<p><b>Previsto en total</b> (' + fmt(rp.total) + '): lo que esperabas gastar este mes en tus gastos fijos y en las partidas que añadiste a la previsión.' +
+      (ahorroL ? ' El ahorro a Trade (' + fmt(ahorroL.importe) + ') no se cuenta aquí: va en la pestaña Ahorro.' : '') + '</p>' +
+      '<p><b>Pagado de lo previsto</b> (' + fmt(realH) + '): lo que de verdad pagaste en las partidas ya marcadas. Entre paréntesis, lo que tenías previsto para esas mismas partidas, si no coincide.</p>' +
+      '<p><b>Pendiente</b> (' + fmt(rp.pendiente) + '): lo previsto en las partidas que aún no has marcado.</p>' +
+      gastosPrev.map(function (l) {
+        var real = l.hecho ? C.neto(l.hecho) : null;
+        return filaE(esc(l.concepto), l.hecho ? 'previsto ' + fmt(l.importe) : 'pendiente', l.hecho ? fmt(real) : fmt(l.importe), l.hecho ? '' : 'mut');
+      }).join('') +
+      '<p><b>Gastos fuera de la previsión</b> (' + fmt(fuera) + '): lo que has gastado este mes sin partida en la previsión (solo tu parte, y descontando devoluciones).</p>' +
+      (fueraMovs.length ? fueraMovs.map(function (m) { return filaE(esc(m.concepto || m.sub || m.cat), fCorta(m.fecha), fmt(C.parteMia(m))); }).join('') : '<p class="mut">Ninguno.</p>') +
+      '</div></details>';
     h += '<div class="card"><h3>Previsión de ' + C.nombreMes(mes) + '</h3><table class="data">' +
       '<tr><td>Previsto en total</td><td class="amt">' + fmt(rp.total) + '</td></tr>' +
       '<tr><td>Pagado de lo previsto</td><td class="amt">' + fmt(realH) + (Math.abs(realH - prevH) > 0.004 ? ' <span class="mut">(previsto ' + fmt(prevH) + ')</span>' : '') + '</td></tr>' +
       '<tr><td>Pendiente</td><td class="amt">' + fmt(rp.pendiente) + '</td></tr>' +
-      '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(fuera) + '</td></tr></table><div style="height:6px"></div></div>';
+      '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(fuera) + '</td></tr></table>' + expl + '</div>';
 
     var ult12 = todos.slice(-12), saldos = ult12.map(function (m) { var f = C.finDeMes(m); return C.saldo(V, TRADE, f > t ? t : f); });
     var maxT = Math.max.apply(null, saldos.concat([1]));
