@@ -203,6 +203,13 @@ var HuchaCore = (function () {
     return out;
   }
 
+  /** Partidas de la previsión de meses anteriores que no llegaste a marcar (para pasarlas al mes actual). */
+  function partidasSinPagar(st, mes) {
+    var h = hechos(st);
+    return (st.previsiones || []).filter(function (p) { return p.mes < mes && !h['prev:' + p.id]; })
+      .sort(function (a, b) { return a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0; });
+  }
+
   function resumenPrevision(st, mes, hoy) {
     var lineas = prevision(st, mes, hoy), pendiente = 0, total = 0;
     // El ahorro a Trade Republic aparece en la lista para marcarlo, pero no se resta de «Te quedaría».
@@ -353,7 +360,9 @@ var HuchaCore = (function () {
       aportado: r2(aportado), retirado: r2(retirado), neto: r2(aportado - retirado),
       interesesOk: confirmado, intereses: confirmado ? num(fila.intereses) : null,
       interesEstimado: previo ? null : interesEstimado(st, mes, hoy), previo: previo, mesTerminado: !!hoy && finDeMes(mes) < hoy,
-      estado: fila.estado === 'si' || fila.estado === 'no' ? fila.estado : '',
+      // Un mes anterior a empezar con la app no tiene más cuentas que su ahorro: si llega al objetivo, cuenta como cumplido.
+      estado: fila.estado === 'si' || fila.estado === 'no' ? fila.estado
+        : previo && objetivoMes(st, mes) > 0 && r2(aportado - retirado) >= objetivoMes(st, mes) - 0.004 ? 'si' : '',
       retiradas: retiradas, repuesto: r2(repuesto), sinReponer: sinReponer,
       aviso: sinReponer > 0.004 // queda algo por reponer
     };
@@ -483,7 +492,7 @@ var HuchaCore = (function () {
     parteMia: parteMia, devuelto: devuelto, neto: neto, efecto: efecto, saldo: saldo,
     categoriasBase: categoriasBase, icono: icono,
     ocurrencias: ocurrencias, prevision: prevision, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
-    deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
+    deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, partidasSinPagar: partidasSinPagar, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
     filaAhorro: filaAhorro, interesEstimado: interesEstimado, ahorroMes: ahorroMes, resumenAhorro: resumenAhorro, mesInicio: mesInicio,
     resumenMes: resumenMes, aplicarOps: aplicarOps, estadoEjemplo: estadoEjemplo
   };

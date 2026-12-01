@@ -203,6 +203,13 @@
       h += '<div class="alert">⏰<div class="grow"><b class="k">' + esc(l.concepto) + '</b> debía cobrarse el ' + fCorta(l.fecha) + ' y aún no está marcado.</div></div>';
     });
 
+    var viejas = C.partidasSinPagar(V, mes);
+    if (viejas.length) {
+      var mesesV = viejas.map(function (p) { return C.nombreMes(p.mes); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' y ');
+      h += '<div class="alert">📌<div class="grow">Tienes <b class="k">' + viejas.length + (viejas.length === 1 ? ' partida' : ' partidas') + '</b> de ' + mesesV + ' sin marcar (' +
+        fmt(viejas.reduce(function (a, p) { return a + C.num(p.importe); }, 0)) + '): ' + viejas.map(function (p) { return esc(p.concepto); }).join(', ') + '.' +
+        '<div><button class="link" data-act="prev-mover">Pasarlas a ' + C.nombreMes(mes) + '</button> · <button class="link" data-act="prev-borrar-viejas">Borrarlas</button></div></div></div>';
+    }
     var pend = rp.lineas.filter(function (l) { return !l.hecho; }), hechas = rp.lineas.filter(function (l) { return l.hecho; });
     h += '<div class="card"><h3>Previsión del mes <span class="amt">' + (pend.length ? fmt(rp.pendiente) + ' pendientes' : 'todo pagado') + '</span></h3>';
     if (!rp.lineas.length) h += '<div class="empty">Añade lo que prevés gastar este mes.</div>';
@@ -211,6 +218,8 @@
       var totalH = hechas.reduce(function (a, l) { return a + C.neto(l.hecho); }, 0);
       h += '<details class="done-list"><summary>Ya pagados (' + hechas.length + ') · ' + fmt(totalH) + '</summary>' + hechas.map(filaPrev).join('') + '</details>';
     }
+    var futuras = (V.previsiones || []).filter(function (p) { return p.mes > mes; });
+    if (futuras.length) h += '<p class="note" style="margin:8px 16px 0">📅 Ya tienes ' + futuras.length + (futuras.length === 1 ? ' partida prevista' : ' partidas previstas') + ' para ' + C.nombreMes(C.mesSig(mes)) + (futuras.some(function (p) { return p.mes > C.mesSig(mes); }) ? ' y después' : '') + ' (' + fmt(futuras.reduce(function (a, p) { return a + C.num(p.importe); }, 0)) + '). Aparecerán aquí ese mes.</p>';
     h += '<button class="addrow" data-act="partida-nueva">＋ Añadir partida</button></div>';
 
     var ult = V.movimientos.slice().sort(ordenMovs).slice(0, 5);
@@ -503,7 +512,7 @@
       return '<div class="col" title="' + nombreMes(ult12[i]) + ': ' + fmt(s) + '"><i class="c" style="height:' + Math.max(0, s / maxT * 100) + '%"></i></div>';
     }).join('') + '</div><div class="collabels">' + ult12.map(function (m) { return '<span>' + cap(MESES[+m.slice(5) - 1]).slice(0, ult12.length > 8 ? 1 : 3) + '</span>'; }).join('') + '</div></div>';
 
-    var am = todos.map(function (m) { return C.ahorroMes(V, m, t); }), cumplidos = am.filter(function (a) { return a.estado === 'si'; }).length, eval_ = am.filter(function (a) { return a.estado; }).length;
+    var am = C.resumenAhorro(V, t).meses, cumplidos = am.filter(function (a) { return a.estado === 'si'; }).length, eval_ = am.filter(function (a) { return a.estado; }).length;
     h += '<div class="card"><h3>Meses de ahorro <span>' + cumplidos + ' de ' + eval_ + ' cumplidos</span></h3><div class="cal">' + am.map(function (a) {
       return '<div class="' + (a.estado === 'si' ? 'y' : a.estado === 'no' ? 'n' : '') + '" title="' + nombreMes(a.mes, true) + '">' + cap(MESES[+a.mes.slice(5) - 1]) + (a.mes.slice(0, 4) !== mes.slice(0, 4) ? " '" + a.mes.slice(2, 4) : '') + '</div>';
     }).join('') + '</div></div>';
@@ -1033,10 +1042,17 @@
     return '<option value="">—</option>' + subs(cat).map(function (s) { return '<option' + (s === sel ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
   }
   function abrirPartida(p) {
-    var s = p ? clone(p) : { id: '', mes: C.mesDe(hoy()), concepto: '', importe: '', cat: '', sub: '' };
+    var t = hoy(), mesAct = C.mesDe(t), mesSig = C.mesSig(mesAct);
+    // Si ya has cobrado la nómina de este mes y estás a final de mes, lo normal es prever el siguiente.
+    var cobrada = V.movimientos.some(function (m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && C.mesDe(m.fecha) === mesAct; });
+    var s = p ? clone(p) : { id: '', mes: cobrada && +t.slice(8) >= 20 ? mesSig : mesAct, concepto: '', importe: '', cat: '', sub: '' };
     s.importe = aInput(s.importe);
     function pintar() {
-      return '<div class="field"><div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(s.concepto) + '" placeholder="Ej.: Cena cumpleaños" maxlength="80"></div>' +
+      var opciones = [mesAct, mesSig]; if (opciones.indexOf(s.mes) < 0) opciones.unshift(s.mes);
+      return '<div class="seg">' + opciones.map(function (m) {
+          return '<button class="' + (s.mes === m ? 'on' : '') + '" data-mes="' + m + '">' + cap(C.nombreMes(m)) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="field"><div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(s.concepto) + '" placeholder="Ej.: Cena cumpleaños" maxlength="80"></div>' +
         '<div class="frow"><span class="k">Importe previsto</span><input class="big amt" data-f="importe" inputmode="decimal" placeholder="0,00 €" value="' + esc(s.importe) + '"></div>' +
         '<div class="frow"><span class="k">Categoría</span><select data-f="cat">' + opcionesCat('gasto', s.cat, 'Elegir…') + '</select></div>' +
         (s.cat && subs(s.cat).length ? '<div class="frow"><span class="k">Subcategoría</span><select data-f="sub">' + opcionesSub(s.cat, s.sub) + '</select></div>' : '') + '</div>' +
@@ -1050,14 +1066,18 @@
         s[k] = e.target.value;
         if (k === 'cat' && e.type === 'change') { s.sub = ''; repintar(body, pintar()); }
       },
-      onClick: function (e) { if (e.target.closest('[data-act="borrar"]')) { cerrarHoja(true); commit([{ op: 'borrarPrev', id: s.id }]); toast('Partida borrada'); } },
+      onClick: function (e) {
+        var bm = e.target.closest('[data-mes]');
+        if (bm) { s.mes = bm.dataset.mes; repintar(body, pintar()); return; }
+        if (e.target.closest('[data-act="borrar"]')) { cerrarHoja(true); commit([{ op: 'borrarPrev', id: s.id }]); toast('Partida borrada'); }
+      },
       onGuardar: function () {
         var imp = C.r2(C.num(s.importe));
         if (!s.concepto.trim()) return error(body, 'Escribe el concepto.');
         if (!(imp > 0)) return error(body, 'Escribe el importe previsto.');
         cerrarHoja(true);
         commit([{ op: 'prev', prev: { id: s.id || C.uid(), mes: s.mes, concepto: s.concepto.trim(), importe: imp, cat: s.cat, sub: s.sub } }]);
-        toast('Partida guardada');
+        toast(s.mes === mesAct ? 'Partida guardada' : 'Partida guardada para ' + C.nombreMes(s.mes));
       }
     });
   }
@@ -1394,6 +1414,18 @@
     else if (act === 'desmarcar') { var l2 = lineaPrev(a.dataset.k); if (l2 && l2.hecho) abrirDesmarcar(l2); }
     else if (act === 'partida') { var p = (V.previsiones || []).filter(function (x) { return x.id === id; })[0]; if (p) abrirPartida(p); }
     else if (act === 'partida-nueva') abrirPartida(null);
+    else if (act === 'prev-mover') {
+      var mAct = C.mesDe(hoy()), vs = C.partidasSinPagar(V, mAct);
+      commit(vs.map(function (p) { var q = clone(p); q.mes = mAct; return { op: 'prev', prev: q }; }));
+      toast(vs.length + (vs.length === 1 ? ' partida pasada' : ' partidas pasadas') + ' a ' + C.nombreMes(mAct));
+    }
+    else if (act === 'prev-borrar-viejas') {
+      var vb = C.partidasSinPagar(V, C.mesDe(hoy()));
+      abrirHoja({
+        titulo: 'Borrar partidas', html: '<p>Se borrarán ' + vb.length + (vb.length === 1 ? ' partida' : ' partidas') + ' sin marcar de meses anteriores: ' + vb.map(function (p) { return esc(p.concepto); }).join(', ') + '.</p><button class="btn block danger" data-act="si">Borrar</button>',
+        onClick: function (e) { if (e.target.closest('[data-act="si"]')) { cerrarHoja(true); commit(vb.map(function (p) { return { op: 'borrarPrev', id: p.id }; })); toast('Borradas'); } }
+      });
+    }
     else if (act === 'rango') { ui.rango = id; ui.limite = 200; render(); }
     else if (act === 'mas-movs') { ui.limite += 200; render(); }
     else if (act === 'objetivo') abrirObjetivo(id);
