@@ -219,7 +219,7 @@
     var viejas = C.partidasSinPagar(V, mes);
     if (viejas.length) {
       h += '<div class="alert">📌<div class="grow">Tienes <b class="k">' + viejas.length + (viejas.length === 1 ? ' partida' : ' partidas') + '</b> de antes de la última nómina sin marcar (' +
-        fmt(viejas.reduce(function (a, p) { return a + estadoPrev(p).restante; }, 0)) + '): ' + viejas.map(function (p) { return esc(p.concepto); }).join(', ') + '.' +
+        fmt(viejas.reduce(function (a, p) { return a + estadoPrev(p).restante; }, 0)) + '): ' + viejas.map(function (p) { return '<button class="link" style="padding:0" data-act="partida" data-id="' + esc(p.id) + '">' + esc(p.concepto) + '</button>'; }).join(', ') + '.' +
         '<div><button class="link" data-act="prev-mover">' + (viejas.length === 1 ? 'Pasarla' : 'Pasarlas') + ' a esta previsión</button> · <button class="link" data-act="prev-borrar-viejas">' + (viejas.length === 1 ? 'Borrarla' : 'Borrarlas') + '</button></div></div></div>';
     }
     var pend = rp.lineas.filter(function (l) { return !l.hecho; }), hechas = rp.lineas.filter(function (l) { return l.hecho; });
@@ -231,7 +231,8 @@
       h += '<details class="done-list"><summary>Ya pagados (' + hechas.length + ') · ' + fmt(totalH) + '</summary>' + hechas.map(filaPrev).join('') + '</details>';
     }
     var futuras = (V.previsiones || []).filter(function (p) { return p.mes > mes; });
-    if (futuras.length) h += '<p class="note" style="margin:8px 16px 0">📅 ' + (futuras.length === 1 ? 'Hay 1 partida' : 'Hay ' + futuras.length + ' partidas') + ' para después de la próxima nómina (' + fmt(futuras.reduce(function (a, p) { return a + C.num(p.importe); }, 0)) + ').</p>';
+    if (futuras.length) h += '<details class="done-list"><summary>📅 Para después de la próxima nómina (' + futuras.length + ') · ' + fmt(futuras.reduce(function (a, p) { return a + estadoPrev(p).restante; }, 0)) + '</summary>' +
+      futuras.map(filaPartida).join('') + '<button class="addrow" data-act="prev-adelantar">' + (futuras.length === 1 ? 'Pasarla' : 'Pasarlas todas') + ' a esta previsión</button></details>';
     if (C.cicloPendiente(V, t)) h += '<button class="addrow" data-act="ciclo">💶 Ya has cobrado: empezar la previsión nueva</button>';
     h += '<button class="addrow" data-act="partida-nueva">＋ Añadir partida</button></div>';
 
@@ -242,6 +243,12 @@
     return h;
   }
 
+  /** Partida de otra previsión: se toca para editarla o moverla. */
+  function filaPartida(p) {
+    var e = estadoPrev(p);
+    return '<div class="item tap" data-act="partida" data-id="' + esc(p.id) + '"><div class="emo">' + esc(icono(p.cat)) + '</div><div class="grow"><div class="t">' + esc(p.concepto) + '</div><small>' +
+      (e.pagos.length ? 'Gastado ' + fmt0(e.gastado) + ' de ' + fmt0(p.importe) : 'Toca para editarla o moverla') + '</small></div><span class="amt">' + fmt(e.hecho ? e.gastado : e.restante) + '</span><span class="chev">›</span></div>';
+  }
   function filaPrev(l) {
     var info;
     if (l.hecho) {
@@ -1191,8 +1198,15 @@
     var s = p ? clone(p) : { id: '', mes: C.cicloActual(V, hoy()).mes, concepto: '', importe: '', cat: '', sub: '' };
     s.importe = aInput(s.importe);
     var ep = p ? estadoPrev(p) : null;
+    // Al editar se puede cambiar de previsión; las nuevas van siempre a la actual.
+    var cic = C.cicloActual(V, hoy()).mes, destinos = [[cic, 'Esta previsión'], [C.mesSig(cic), 'La siguiente']];
+    if (p && p.mes < cic) destinos.unshift([p.mes, 'Anterior (' + MESES[+p.mes.slice(5) - 1] + ')']);
+    else if (p && p.mes > C.mesSig(cic)) destinos.push([p.mes, nombreMes(p.mes)]);
     function pintar() {
-      return '<div class="field"><div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(s.concepto) + '" placeholder="Ej.: Cena cumpleaños" maxlength="80"></div>' +
+      return (p ? '<div class="seg" role="group" aria-label="Previsión a la que pertenece">' + destinos.map(function (d) {
+          return '<button class="' + (s.mes === d[0] ? 'on' : '') + '" data-mes="' + d[0] + '" aria-pressed="' + (s.mes === d[0]) + '">' + d[1] + '</button>';
+        }).join('') + '</div>' : '') +
+        '<div class="field"><div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(s.concepto) + '" placeholder="Ej.: Cena cumpleaños" maxlength="80"></div>' +
         '<div class="frow"><span class="k">Importe previsto</span><input class="big amt" data-f="importe" inputmode="decimal" placeholder="0,00 €" value="' + esc(s.importe) + '"></div>' +
         '<div class="frow"><span class="k">Categoría</span><select data-f="cat">' + opcionesCat('gasto', s.cat, 'Elegir…') + '</select></div>' +
         (s.cat && subs(s.cat).length ? '<div class="frow"><span class="k">Subcategoría</span><select data-f="sub">' + opcionesSub(s.cat, s.sub) + '</select></div>' : '') + '</div>' +
@@ -1208,6 +1222,8 @@
         if (k === 'cat' && e.type === 'change') { s.sub = ''; repintar(body, pintar()); }
       },
       onClick: function (e) {
+        var bm = e.target.closest('[data-mes]');
+        if (bm) { s.mes = bm.dataset.mes; repintar(body, pintar()); return; }
         var be = e.target.closest('[data-act="editar"]');
         if (be) { abrirMovimiento(mov(be.dataset.id)); return; }
         if (e.target.closest('[data-act="borrar"]')) { cerrarHoja(true); commit(opsBorrarPartida(p)); toast('Partida borrada'); }
@@ -1218,7 +1234,7 @@
         if (!(imp > 0)) return error(body, 'Escribe el importe previsto.');
         cerrarHoja(true);
         commit([{ op: 'prev', prev: { id: s.id || C.uid(), mes: s.mes, concepto: s.concepto.trim(), importe: imp, cat: s.cat, sub: s.sub } }]);
-        toast('Partida guardada');
+        toast(p && p.mes !== s.mes ? 'Movida a ' + (s.mes === cic ? 'esta previsión' : s.mes === C.mesSig(cic) ? 'la siguiente' : C.nombreMes(s.mes)) : 'Partida guardada');
       }
     });
   }
@@ -1431,11 +1447,15 @@
         '<div class="tile"><div class="k">Ahorro</div><div class="v amt">' + fmt(r.ahorro) + '</div></div>' +
         '<div class="tile"><div class="k">Ahorro cumplido</div><div class="v">' + (a.estado === 'si' ? '✓ Sí' : a.estado === 'no' ? '✗ No' : 'Pendiente') + '</div></div></div></div>' +
         '<div class="card"><h3>Previsto frente a real</h3><table class="data">' + ls.map(function (l) {
-          return '<tr><td>' + esc(l.concepto) + '<br><span class="small mut">previsto ' + fmt(l.importe) + '</span></td><td class="amt">' + (l.pagos.length ? fmt(l.gastado) : '<span class="mut">sin marcar</span>') + '</td></tr>';
+          return '<tr' + (l.origen === 'prev' ? ' data-act="partida" data-id="' + esc(l.ref.id) + '" style="cursor:pointer"' : '') + '><td>' + esc(l.concepto) + (l.origen === 'prev' ? ' <span class="chev">›</span>' : '') + '<br><span class="small mut">previsto ' + fmt(l.importe) + '</span></td><td class="amt">' + (l.pagos.length ? fmt(l.gastado) : '<span class="mut">sin marcar</span>') + '</td></tr>';
         }).join('') +
         '<tr><td><b>Total</b><br><span class="small mut">previsto ' + fmt(prev) + '</span></td><td class="amt"><b>' + fmt(real) + '</b></td></tr>' +
         '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(r.fueraPrevision) + '</td></tr></table><div style="height:6px"></div></div>' +
-        '<div class="card"><h3>Gasto por categoría</h3>' + hbars(r.porCategoria, [mes]) + '</div>'
+        '<div class="card"><h3>Gasto por categoría</h3>' + hbars(r.porCategoria, [mes]) + '</div>',
+      onClick: function (e) {
+        var b = e.target.closest('[data-act="partida"]'), p = b && V.previsiones.filter(function (x) { return x.id === b.dataset.id; })[0];
+        if (p) abrirPartida(p);
+      }
     });
   }
 
@@ -1556,8 +1576,8 @@
     else if (act === 'partida') { var p = (V.previsiones || []).filter(function (x) { return x.id === id; })[0]; if (p) abrirPartida(p); }
     else if (act === 'ciclo') { var cp = C.cicloPendiente(V, hoy()); if (cp) abrirCiclo(cp, preguntarAhorro); }
     else if (act === 'partida-nueva') abrirPartida(null);
-    else if (act === 'prev-mover') {
-      var mAct = C.cicloActual(V, hoy()).mes, vs = C.partidasSinPagar(V, mAct);
+    else if (act === 'prev-mover' || act === 'prev-adelantar') {
+      var mAct = C.cicloActual(V, hoy()).mes, vs = act === 'prev-mover' ? C.partidasSinPagar(V, mAct) : V.previsiones.filter(function (p) { return p.mes > mAct; });
       commit(vs.map(function (p) { var q = clone(p); q.mes = mAct; return { op: 'prev', prev: q }; }));
       toast(vs.length + (vs.length === 1 ? ' partida pasada' : ' partidas pasadas') + ' a esta previsión');
     }
