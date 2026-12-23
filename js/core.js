@@ -329,7 +329,8 @@ var HuchaCore = (function () {
 
   // ---------- Trade Republic ----------
   function filaAhorro(st, mes) { return (st.ahorro || []).filter(function (a) { return a.mes === mes; })[0] || null; }
-  function tasaDiaria(tae) { return Math.pow(1 + num(tae) / 100, 1 / 365) - 1; }
+  /** Trade Republic paga interés simple diario (tipo anual / 365), no la TAE compuesta. */
+  function tasaDiaria(tae) { return num(tae) / 100 / 365; }
 
   /**
    * Tramos de TAE vigentes en una fecha. Desde `fechaCambioTae` se usan `tae1Nueva`,
@@ -371,16 +372,16 @@ var HuchaCore = (function () {
    */
   function esAporteMensual(st, m) {
     if (m.destino !== TRADE) return false;
-    if (String(m.previsto || '').indexOf('fijo:ahorro:') === 0) return true;
+    if (/^(fijo:ahorro:|prev:ahorro-)/.test(String(m.previsto || ''))) return true;
     return num(m.importe) >= objetivoMes(st, mesDe(m.fecha)) / 2;
   }
   /**
-   * Mes al que cuenta una transferencia a Trade como ahorro: el de la previsión que marcaste
-   * («fijo:ahorro:AAAA-MM»), el que diga el concepto («Ahorro octubre», si es ese mes o hasta dos antes)
+   * Mes al que cuenta una transferencia a Trade como ahorro: el que elegiste en el formulario («prev:ahorro-AAAA-MM»),
+   * el de la previsión que marcaste («fijo:ahorro:AAAA-MM»), el que diga el concepto («Ahorro octubre», si es ese mes o hasta dos antes)
    * o, si no, el de su fecha. Así el ahorro de octubre transferido el 2 de noviembre cuenta en octubre.
    */
   function mesAhorro(m) {
-    var p = /^fijo:ahorro:(\d{4}-\d{2})$/.exec(String(m.previsto || ''));
+    var p = /^(?:fijo:ahorro:|prev:ahorro-)(\d{4}-\d{2})$/.exec(String(m.previsto || ''));
     if (p) return p[1];
     var mc = mesDe(m.fecha), c = /^\s*ahorro\s+(?:de\s+)?([a-záéíóú]+)/i.exec(String(m.concepto || ''));
     if (c) {
@@ -444,6 +445,23 @@ var HuchaCore = (function () {
     var aportado = num(cfg(st, 'saldoInicialTrade', 0)), intereses = 0;
     meses.forEach(function (a) { aportado += a.neto; if (a.interesesOk) intereses += a.intereses; });
     return { meses: meses, aportado: r2(aportado), intereses: r2(intereses), total: saldo(st, TRADE) };
+  }
+
+  /**
+   * Lo que hay en Trade contando cada aportación y sus intereses en el mes al que corresponden, aunque llegaran después.
+   * En el mes actual coincide con el saldo real.
+   */
+  function saldoPorMesAhorro(st, mes, hoy) {
+    if (mes >= mesDe(hoy)) return saldo(st, TRADE);
+    var desde = cfg(st, 'fechaSaldo', ''), s = num(cfg(st, 'saldoInicialTrade', 0));
+    (st.movimientos || []).forEach(function (m) {
+      if (desde && m.fecha < desde) return;
+      if ((m.tipo === 'transferencia' && m.destino === TRADE ? mesAhorro(m) : mesDe(m.fecha)) <= mes) s += efecto(m, TRADE);
+    });
+    (st.ahorro || []).forEach(function (a) {
+      if (a.interesesOk && a.mes <= mes && !(desde && mesSig(a.mes) + '-01' < desde)) s += num(a.intereses);
+    });
+    return r2(s);
   }
 
   // ---------- Estadísticas ----------
@@ -558,7 +576,7 @@ var HuchaCore = (function () {
     parteMia: parteMia, devuelto: devuelto, neto: neto, efecto: efecto, saldo: saldo,
     categoriasBase: categoriasBase, icono: icono,
     ocurrencias: ocurrencias, prevision: prevision, previsionCiclo: previsionCiclo, resumenCiclo: resumenCiclo, cicloActual: cicloActual, cicloPendiente: cicloPendiente, cicloDeNomina: cicloDeNomina, marcaCiclo: marcaCiclo, esNomina: esNomina, pagosPrevistos: pagosPrevistos, estadoPartida: estadoPartida, cierraPartida: cierraPartida, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes, esMesExtra: esMesExtra,
-    deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, partidasSinPagar: partidasSinPagar, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
+    deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, saldoPorMesAhorro: saldoPorMesAhorro, partidasSinPagar: partidasSinPagar, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
     filaAhorro: filaAhorro, interesEstimado: interesEstimado, ahorroMes: ahorroMes, resumenAhorro: resumenAhorro, mesInicio: mesInicio,
     resumenMes: resumenMes, aplicarOps: aplicarOps, estadoEjemplo: estadoEjemplo
   };

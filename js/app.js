@@ -563,13 +563,15 @@
       '<tr><td>' + pend + '</td><td class="amt">' + fmt(rp.pendiente) + '</td></tr>' +
       '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(fuera) + '</td></tr></table>' + expl + '</div>';
 
-    var ult12 = todos.slice(-12), saldos = ult12.map(function (m) { var f = C.finDeMes(m); return C.saldo(V, TRADE, f > t ? t : f); });
+    // Cada aportación cuenta en su mes de ahorro, aunque se pasara después
+    var ah12 = C.resumenAhorro(V, t).meses.slice(-12), ult12 = ah12.map(function (a) { return a.mes; }), saldos = ult12.map(function (m) { return C.saldoPorMesAhorro(V, m, t); });
     var maxT = Math.max.apply(null, saldos.concat([1]));
     h += '<div class="card"><h3>Trade Republic <span class="amt">' + fmt(saldos[saldos.length - 1] || 0) + '</span></h3>' + columnas('tr', ult12, function (i) {
       return '<i class="c" style="height:' + Math.max(0, saldos[i] / maxT * 100) + '%"></i>';
     }, function (i) {
-      return '<span>' + (ult12[i] === mes ? 'Saldo hoy' : 'Saldo a fin de mes') + ' <b class="amt">' + fmt(saldos[i]) + '</b></span>';
-    }, function (m) { return cap(MESES[+m.slice(5) - 1]).slice(0, ult12.length > 8 ? 1 : 3); }) + '</div>';
+      return '<b class="amt">' + fmt(saldos[i]) + '</b><span class="mut">Ahorro del mes ' + fmt(ah12[i].neto, true) + (ah12[i].interesesOk ? ' · intereses ' + fmt(ah12[i].intereses, true) : '') + '</span>';
+    }, function (m) { return cap(MESES[+m.slice(5) - 1]).slice(0, ult12.length > 8 ? 1 : 3); }) +
+      '<p class="note" style="margin:0;padding:0 16px 12px">Cada ahorro y sus intereses cuentan en su mes, aunque llegaran después.</p></div>';
 
     var am = C.resumenAhorro(V, t).meses, cumplidos = am.filter(function (a) { return a.estado === 'si'; }).length, eval_ = am.filter(function (a) { return a.estado; }).length;
     h += '<div class="card"><h3>Meses de ahorro <span>' + cumplidos + ' de ' + eval_ + ' cumplidos</span></h3><div class="cal">' + am.map(function (a) {
@@ -705,12 +707,24 @@
       f = { id: '', tipo: 'gasto', cat: '', sub: '', concepto: '', importe: '', fecha: t, compartido: false, miParte: '', personas: [], salda: '', dir: 'st', previsto: '', prevImporte: '', devuelto: '', fechaDevuelto: '', pendOn: false, devolPend: '', fechaDevolPend: '' };
       for (var k in (preset || {})) f[k] = preset[k];
     }
+    // Mes de ahorro elegido a mano ('' = el que salga del concepto o de la fecha)
+    var mAh = /^prev:ahorro-(\d{4}-\d{2})$/.exec(f.previsto || '');
+    f.mesAh = mAh ? mAh[1] : '';
+    if (mAh) f.previsto = '';
     f.abreCiclo = !!(m && (C.marcaCiclo(m) || {}).abre);
     if (f.compartido && !f.personas.length) f.personas.push({ nombre: '', importe: '' });
     // Un pago que llevaba aparte lo que sobró («Redondeo de …»): se edita como un solo importe.
     var extraPrevio = f.id ? mov(f.id + '-extra') : null;
     if (extraPrevio) { f.importe = aInput(C.r2(C.num(f.importe) + C.num(extraPrevio.importe))); f.sobra = 'quedo'; }
 
+    /** Mes al que contaría la transferencia si no se elige otro. */
+    function mesAhAuto() { return C.mesAhorro({ previsto: f.previsto, concepto: (f.concepto || '').trim(), fecha: f.fecha || t }); }
+    function opcionesMesAh() {
+      var mf = C.mesDe(f.fecha || t), sel = f.mesAh || mesAhAuto(), ms = [C.mesSig(mf)], x = mf;
+      for (var i = 0; i < 6; i++, x = C.mesAnt(x)) ms.push(x);
+      if (ms.indexOf(sel) < 0) ms.push(sel);
+      return ms.map(function (y) { return '<option value="' + y + '"' + (y === sel ? ' selected' : '') + '>' + nombreMes(y, true) + '</option>'; }).join('');
+    }
     /** Partidas a las que se puede apuntar este gasto: las de la previsión actual y las que quedaron sin marcar de antes. */
     function opcionesPrev() {
       var viejas = C.partidasSinPagar(V, C.cicloActual(V, t).mes).map(function (p) { return { clave: 'prev:' + p.id, concepto: p.concepto, cat: p.cat, restante: estadoPrev(p).restante, vieja: true }; });
@@ -758,6 +772,9 @@
         ('<div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(f.concepto) + '" placeholder="' + esc(placeholderConcepto()) + '" maxlength="120" enterkeyhint="done"></div>') +
         '<div class="frow"><span class="k">Cantidad</span><input class="big amt" data-f="importe" inputmode="decimal" placeholder="0,00 €" value="' + esc(f.importe) + '" enterkeyhint="done"><button class="calcbtn" data-act="calc" data-t="importe" aria-label="Calculadora para la cantidad">🧮</button></div>' +
         '<div class="frow"><span class="k">Fecha</span><input type="date" data-f="fecha" value="' + esc(f.fecha) + '"></div></div>';
+      if (f.tipo === 'transferencia' && f.dir === 'st') {
+        h += '<div class="field"><div class="frow"><span class="k">🐷 Ahorro de</span><select data-mesah aria-label="Mes al que cuenta este ahorro">' + opcionesMesAh() + '</select></div></div>';
+      }
       if (f.tipo === 'gasto') {
         h += '<div class="field"><div class="frow"><span class="k">📌 Previsión</span><select data-prev aria-label="Partida de la previsión">' + opcionesPrev() + '</select></div></div>' +
           (f.previsto ? '<p class="note">' + (f.prevImporte !== '' ? 'Con este gasto la partida quedó pagada (previsto ' + fmt(f.prevImporte) + ').' : 'Se descuenta de esa partida; lo que sobre sigue pendiente.') + '</p>' : '');
@@ -790,7 +807,7 @@
       }
       h += '<p class="hint" data-err>' + esc(pista()) + '</p>';
       if (f.deboId) h += '<p class="note">Al guardar, se quitará de tu lista «Debo». Si cancelas, se queda donde estaba.</p>';
-      if (f.previsto && f.tipo === 'transferencia') h += '<p class="note">Viene de la previsión del mes' + (f.prevImporte !== '' ? ' (previsto ' + fmt(f.prevImporte) + ')' : '') + '.</p>';
+      if (f.previsto && f.tipo === 'transferencia' && C.num(f.prevImporte)) h += '<p class="note">Viene de la previsión del mes' + (f.prevImporte !== '' ? ' (previsto ' + fmt(f.prevImporte) + ')' : '') + '.</p>';
       if (f.id) h += '<button class="btn block danger" data-act="borrar-mov">Borrar movimiento</button>';
       return h;
     }
@@ -802,7 +819,7 @@
       return { mes: mes, sin: sin || C.mesAnt(mes), puede: abre ? mes === act : mes > act };
     }
     function placeholderConcepto() {
-      if (f.tipo === 'transferencia') return f.dir === 'st' ? 'Ahorro ' + C.nombreMes(C.mesDe(f.fecha || t)) : 'Traspaso a Santander';
+      if (f.tipo === 'transferencia') return f.dir === 'st' ? 'Ahorro ' + C.nombreMes(f.mesAh || C.mesDe(f.fecha || t)) : 'Traspaso a Santander';
       if (f.salda) return 'Bizum de ' + f.salda;
       return f.sub || f.cat || 'Ej.: Mercadona';
     }
@@ -826,11 +843,7 @@
       return { debia: debia, sobra: Math.max(0, cent(f.importe) - debia) };
     }
     function pista() {
-      if (f.tipo === 'transferencia' && f.dir === 'st') {
-        var ma = C.mesAhorro({ previsto: f.previsto, concepto: (f.concepto || '').trim() || placeholderConcepto(), fecha: f.fecha || t });
-        return 'Cuenta como ahorro de ' + C.nombreMes(ma) + (ma.slice(0, 4) !== (f.fecha || t).slice(0, 4) ? ' ' + ma.slice(0, 4) : '') +
-          '. Para que cuente en otro mes, pon en el concepto «Ahorro» y el mes (p. ej. «Ahorro octubre»).';
-      }
+      if (f.tipo === 'transferencia' && f.dir === 'st') return 'El dinero sale en su fecha, pero suma en el ahorro del mes que elijas.';
       if (f.tipo === 'ingreso' && f.salda && cent(f.importe)) {
         var ex = excesoPago();
         if (!ex.sobra) return '';
@@ -860,8 +873,13 @@
           if (lp && !f.cat && lp.cat) { f.cat = lp.cat; f.sub = lp.sub || ''; }
           repintar(body, pintar()); return;
         }
+        if (el.dataset.mesah !== undefined) {
+          f.mesAh = el.value; var ic = $('[data-f="concepto"]', body); if (ic) ic.placeholder = placeholderConcepto();
+          return;
+        }
         if (el.dataset.f) {
-          f[el.dataset.f] = el.value; actualizarPista();
+          f[el.dataset.f] = el.value;
+          if (el.dataset.f === 'fecha' || el.dataset.f === 'concepto') { var sa = $('[data-mesah]', body); if (sa) sa.innerHTML = opcionesMesAh(); } actualizarPista();
           // Al terminar de escribir, muestra u oculta la elección de qué hacer con lo que sobra.
           if (e.type !== 'input' && f.tipo === 'ingreso' && f.salda && !!$('[data-set="sobra"]', body) !== excesoPago().sobra > 0) repintar(body, pintar());
         }
@@ -943,6 +961,7 @@
       var ops = [];
       if (f.tipo === 'transferencia') {
         m2.cuenta = f.dir === 'st' ? SANT : TRADE; m2.destino = f.dir === 'st' ? TRADE : SANT; m2.cat = 'Ahorro'; m2.sub = 'Trade Republic';
+        if (f.dir === 'st' && f.mesAh && f.mesAh !== C.mesAhorro(m2)) { m2.previsto = 'prev:ahorro-' + f.mesAh; m2.prevImporte = ''; }
       } else if (f.tipo === 'ingreso' && f.salda) { m2.cat = ''; m2.sub = ''; m2.pagaDeuda = f.salda.trim(); }
       // Pago mayor que la deuda (redondeo, propina…): o te lo quedas como ingreso extra, o queda a su favor.
       var extra = null;
