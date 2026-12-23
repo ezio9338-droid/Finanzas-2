@@ -63,7 +63,7 @@
 
   // ---------------------------------------------------------------- estado
   var snapshot = null, queue = [], V = null;
-  var ui = { tab: 'santander', sub: null, q: '', rango: 'mes', desde: '', hasta: '', limite: 200, stats: 'mes', statsMes: '', statsCats: {}, statsCol: {}, statsAnio: '' };
+  var ui = { tab: 'santander', sub: null, q: '', rango: 'mes', desde: '', hasta: '', limite: 200, stats: 'mes', statsMes: '', statsCats: {}, statsCol: {} };
   var sync = { estado: 'idle', ultimo: 0, error: '' }, syncing = false, syncTimer = null;
   var sesion = { url: '', clave: '' }, llave = null, caja = null, seguridad = null;
 
@@ -494,47 +494,12 @@
    * Columnas de una gráfica: se tocan para ver sus cantidades debajo.
    * meses: [AAAA-MM]; barras(i) → html de las barras; texto(i) → cantidades; etiqueta(m) → nombre corto.
    */
-  function columnas(id, meses, barras, texto, etiqueta, extra) {
-    extra = extra || {}; // {cls, encima: html sobre las barras, vacio: texto si no hay nada elegido}
+  function columnas(id, meses, barras, texto, etiqueta) {
     var sel = meses.indexOf(ui.statsCol[id]);
-    return '<div class="cols' + (extra.cls ? ' ' + extra.cls : '') + (sel >= 0 ? ' consel' : '') + '">' + meses.map(function (m, i) {
+    return '<div class="cols' + (sel >= 0 ? ' consel' : '') + '">' + meses.map(function (m, i) {
       return '<button class="col' + (i === sel ? ' on' : '') + '" data-act="stats-col" data-g="' + id + '" data-id="' + m + '" aria-pressed="' + (i === sel) + '" aria-label="' + nombreMes(m, true) + '">' + barras(i) + '</button>';
-    }).join('') + (extra.encima || '') + '</div><div class="collabels' + (extra.cls ? ' ' + extra.cls : '') + '">' + meses.map(function (m, i) { return '<span' + (i === sel ? ' class="on"' : '') + '>' + etiqueta(m) + '</span>'; }).join('') + '</div>' +
-      '<div class="colinfo" aria-live="polite">' + (sel >= 0 ? '<b>' + nombreMes(meses[sel], true) + '</b>' + texto(sel) : extra.vacio || '<span class="mut">Toca una barra para ver la cantidad.</span>') + '</div>';
-  }
-
-  /** Trade Republic en un año: barras con lo que hay y línea discontinua con lo que debería haber. */
-  function tarjetaPlan(t) {
-    var act = C.mesDe(t), y0 = C.resumenAhorro(V, t).meses[0].mes.slice(0, 4), y1 = t.slice(0, 4);
-    var y = ui.statsAnio >= y0 && ui.statsAnio < y1 ? ui.statsAnio : y1;
-    var ps = C.planAhorro(V, t, y), max = Math.max.apply(null, ps.map(function (p) { return Math.max(p.plan || 0, p.real || 0, 1); })) * 1.04;
-    var pts = ps.map(function (p, i) { return p.plan === null ? '' : (i + 0.5) + ',' + (100 - Math.max(0, p.plan) / max * 100).toFixed(2); }).filter(Boolean);
-    var dif = function (p) {
-      var d = C.r2(p.real - p.plan);
-      return Math.abs(d) < 0.005 ? '<span>Justo lo previsto ✓</span>' : '<span>' + (d > 0 ? 'Vas por delante' : 'Te faltan') + ' <b class="amt ' + (d > 0 ? 'pos' : 'neg') + '">' + fmt(Math.abs(d)) + '</b></span>';
-    };
-    // Cómo vas: hoy frente a fin de este mes o, en un año pasado, a fin de diciembre
-    var con = ps.filter(function (p) { return p.real !== null; }), ult = con[con.length - 1], prev = C.planAhorro(V, t, C.mesAnt(ult.mes).slice(0, 4)).filter(function (p) { return p.mes === C.mesAnt(ult.mes); })[0];
-    var alDia = ult.mes === act && ult.real < ult.plan - 0.004 && ult.real >= (prev && prev.plan !== null ? prev.plan : ult.plan - ult.objetivo) - 0.004;
-    var resumen = '<span>A fin de ' + C.nombreMes(ult.mes) + (ult.mes === act ? ' deberías tener' : ' debías tener') + ' <b class="amt">' + fmt(ult.plan) + '</b></span>' + dif(ult) +
-      (alDia ? '<span class="mut">Vas al día: solo falta completar ' + C.nombreMes(ult.mes) + '.</span>' : '');
-    var nav = function (yy, txt, eti) { var ok = yy >= y0 && yy <= y1; return '<button data-act="stats-anio" data-id="' + yy + '" aria-label="' + eti + '"' + (ok ? '' : ' disabled') + '>' + txt + '</button>'; };
-    return '<div class="card"><h3>Ahorro en Trade Republic ' + (y0 === y1 ? y : '') + ' <span class="amt">' + fmt(ult.real) + '</span></h3>' +
-      (y0 === y1 ? '' : '<div class="mesnav" style="padding:0 16px">' + nav(String(+y - 1), '‹', 'Año anterior') + '<b>' + y + '</b>' + nav(String(+y + 1), '›', 'Año siguiente') + '</div>') +
-      columnas('tr', ps.map(function (p) { return p.mes; }), function (i) {
-        return ps[i].real === null ? '' : '<i class="c" style="height:' + Math.max(0, ps[i].real / max * 100) + '%"></i>';
-      }, function (i) {
-        var p = ps[i];
-        if (p.plan === null) return '<span class="mut">Aún no usabas la app.</span>';
-        return (p.real === null ? '' : '<span>' + (p.mes === act ? 'Tienes' : 'Tenías') + ' <b class="amt">' + fmt(p.real) + '</b></span>') +
-          '<span>Previsto <b class="amt">' + fmt(p.plan) + '</b></span>' + (p.real === null ? '' : dif(p)) +
-          '<span class="mut">Objetivo del mes ' + fmt0(p.objetivo) + (p.logrado === true ? ' · ✓ logrado' : p.logrado === false ? ' · ✗ no logrado' : '') + '</span>';
-      }, function (m) {
-        var p = ps[+m.slice(5) - 1];
-        return cap(MESES[+m.slice(5) - 1]) + '<br><b class="' + (p.logrado ? 'pos' : 'neg') + '">' + (p.logrado === true ? '✓' : p.logrado === false ? '✗' : '&nbsp;') + '</b>';
-      }, { cls: 'plan', vacio: resumen, encima: '<svg viewBox="0 0 12 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts.join(' ') + '"/></svg>' }) +
-      '<div class="legend"><span><i style="background:var(--tr)"></i>Lo que tienes</span><span><i class="dash"></i>Lo que deberías tener</span><span>✓ ahorro del mes logrado</span></div>' +
-      '<p class="note" style="margin:0;padding:0 16px 12px">Previsto para fin de ' + y + ': <b class="amt">' + fmt(ps[11].plan) + '</b>. Toca un mes para ver el detalle.</p></div>';
+    }).join('') + '</div><div class="collabels">' + meses.map(function (m, i) { return '<span' + (i === sel ? ' class="on"' : '') + '>' + etiqueta(m) + '</span>'; }).join('') + '</div>' +
+      '<div class="colinfo" aria-live="polite">' + (sel >= 0 ? '<b>' + nombreMes(meses[sel], true) + '</b>' + texto(sel) : '<span class="mut">Toca una barra para ver la cantidad.</span>') + '</div>';
   }
 
   function vistaStats() {
@@ -597,8 +562,6 @@
       '<tr><td>Pagado de lo previsto</td><td class="amt">' + fmt(realH) + (Math.abs(realH - prevH) > 0.004 ? ' <span class="mut">(previsto ' + fmt(prevH) + ')</span>' : '') + '</td></tr>' +
       '<tr><td>' + pend + '</td><td class="amt">' + fmt(rp.pendiente) + '</td></tr>' +
       '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(fuera) + '</td></tr></table>' + expl + '</div>';
-
-    h += tarjetaPlan(t);
 
     var am = C.resumenAhorro(V, t).meses, cumplidos = am.filter(function (a) { return a.estado === 'si'; }).length, eval_ = am.filter(function (a) { return a.estado; }).length;
     h += '<div class="card"><h3>Meses de ahorro <span>' + cumplidos + ' de ' + eval_ + ' cumplidos</span></h3><div class="cal">' + am.map(function (a) {
@@ -1598,7 +1561,7 @@
     else if (act === 'demo') entrarDemo();
     else if (act === 'ir') irA(id);
     else if (act === 'exportar') abrirExportar();
-    else if (act === 'sub') { ui.sub = id; if (id === 'stats') { ui.statsMes = ''; ui.statsCats = {}; ui.statsCol = {}; ui.statsAnio = ''; } render(); window.scrollTo(0, 0); }
+    else if (act === 'sub') { ui.sub = id; if (id === 'stats') { ui.statsMes = ''; ui.statsCats = {}; ui.statsCol = {}; } render(); window.scrollTo(0, 0); }
     else if (act === 'atras') { ui.sub = null; render(); window.scrollTo(0, 0); }
     else if (act === 'editar') { var m = mov(id); if (m) abrirMovimiento(m); }
     else if (act === 'marcar') { var l = lineaPrev(a.dataset.k); if (l) abrirMarcar(l); }
@@ -1639,7 +1602,6 @@
     else if (act === 'cat-nueva') abrirCategoria(null, id);
     else if (act === 'mes') abrirMes(id);
     else if (act === 'stats-col') { var g = a.dataset.g; ui.statsCol[g] = ui.statsCol[g] === id ? '' : id; render(); }
-    else if (act === 'stats-anio') { ui.statsAnio = id; ui.statsCol.tr = ''; render(); }
     else if (act === 'stats-mes') { ui.statsMes = id; render(); }
     else if (act === 'stats') { ui.stats = id; render(); }
     else if (act === 'fallos-ok') { LS.set('fallosVistos', +id); render(); }

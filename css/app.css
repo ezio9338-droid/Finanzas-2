@@ -230,17 +230,10 @@ details.done-list .item { border-top: 1px solid var(--line); }
 .col i { flex: 1; border-radius: 4px 4px 0 0; display: block; min-height: 2px; }
 .col i.a { background: var(--pos); }
 .col i.b { background: var(--acc2); }
-.col i.c { background: var(--tr); }
 .cols.consel .col:not(.on) { opacity: .35; }
 .collabels .on { color: var(--fg); font-weight: 700; }
 .colinfo { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0 16px 12px; font-size: 14px; min-height: 32px; }
-.cols.plan { gap: 0; height: 170px; position: relative; }
-.cols.plan .col { padding: 0 3px; }
-.cols.plan svg { position: absolute; left: 16px; right: 16px; top: 8px; bottom: 0; width: calc(100% - 32px); height: calc(100% - 8px); overflow: visible; pointer-events: none; }
-.cols.plan polyline { fill: none; stroke: var(--fg); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.legend i.dash { width: 16px; height: 0; border-top: 2px dashed var(--fg); border-radius: 0; vertical-align: middle; }
 .collabels { display: flex; gap: 8px; padding: 4px 16px 10px; font-size: 11.5px; color: var(--muted); }
-.collabels.plan { gap: 0; font-size: 10.5px; }
 .collabels span { flex: 1; text-align: center; }
 .legend { display: flex; gap: 14px; padding: 0 16px 12px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
