@@ -94,6 +94,7 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 | Pagar un gasto fijo o una partida | Activa su interruptor en la **Previsión**, corrige el importe si hace falta y pulsa **Marcar como pagado**. |
 | Gastar una partida poco a poco | Al apuntar cada compra con **＋**, elige la partida en **📌 Previsión**: se descuenta sola y el resto sigue pendiente. También puedes activar su interruptor y pulsar **Es solo una parte**. |
 | Preparar la previsión | En Santander, **＋ Añadir partida** (por ejemplo, «Cena invitación, 100 €»). |
+| Editar o mover una partida de otra previsión | Las de después de la próxima nómina salen plegadas debajo de la previsión; las antiguas, en el aviso de Santander o en **Más → Meses anteriores**. Tócala y elige **Esta previsión** o **La siguiente**. |
 | Pasar dinero entre cuentas | **＋ → Transferencia**, en un sentido o en el otro. Las transferencias a Trade Republic cuentan como aportación de ese mes. |
 | Confirmar los intereses | En **Ahorro**, a partir del día 1, activa el interruptor del mes anterior y corrige el importe si no coincide. |
 | Verificar el ahorro de un mes | En **Ahorro**, en el mes correspondiente: **✓ Cumplido** o **✗ No**. |
