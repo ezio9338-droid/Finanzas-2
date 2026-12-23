@@ -92,6 +92,7 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 | Pagar algo que debo | En **Deudas → Debo**, activa su interruptor: se abre el gasto ya relleno (concepto e importe). Elige la categoría y guarda; entonces sale de la lista. Si cancelas, se queda. |
 | Cobrar la nómina | **＋ → Ingreso → Nómina**. Después la app ofrece marcar el ahorro del mes. |
 | Pagar un gasto fijo o una partida | Activa su interruptor en **Previsión del mes**, corrige el importe si hace falta y pulsa **Marcar como pagado**. |
+| Gastar una partida poco a poco | Al apuntar cada compra con **＋**, elige la partida en **📌 Previsión**: se descuenta sola y el resto sigue pendiente. También puedes activar su interruptor y pulsar **Es solo una parte**. |
 | Preparar la previsión del mes | En Santander, **＋ Añadir partida** (por ejemplo, «Cena invitación, 100 €»). |
 | Pasar dinero entre cuentas | **＋ → Transferencia**, en un sentido o en el otro. Las transferencias a Trade Republic cuentan como aportación de ese mes. |
 | Confirmar los intereses | En **Ahorro**, a partir del día 1, activa el interruptor del mes anterior y corrige el importe si no coincide. |
@@ -104,7 +105,7 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 
 ```
 Saldo Santander = saldo inicial + ingresos − gastos ± transferencias
-Te quedaría     = saldo Santander − (fijos del mes sin marcar + partidas sin marcar)
+Te quedaría     = saldo Santander − (lo que queda por gastar de los fijos y partidas del mes sin marcar)
                   (el ahorro a Trade Republic no se resta: aparece al apuntar la nómina, para marcarlo)
 Trade Republic  = saldo inicial + aportaciones − retiradas + intereses confirmados
 ```

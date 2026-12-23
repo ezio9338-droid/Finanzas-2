@@ -163,37 +163,51 @@ var HuchaCore = (function () {
     return [{ clave: 'fijo:' + f.id + ':' + mes, fecha: '' }];
   }
 
-  /** Movimientos que han saldado una partida o un fijo, por clave. */
-  function hechos(st) {
+  /** Movimientos apuntados a cada partida o fijo, por clave y en orden de fecha. */
+  function pagosPrevistos(st) {
     var h = {};
-    (st.movimientos || []).forEach(function (m) { if (m.previsto) h[m.previsto] = m; });
+    (st.movimientos || []).forEach(function (m) { if (m.previsto) (h[m.previsto] = h[m.previsto] || []).push(m); });
+    Object.keys(h).forEach(function (k) { h[k].sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.act || 0) - (b.act || 0); }); });
     return h;
+  }
+  /** ¿Este movimiento cierra su partida? Las compras parciales van con `prevImporte` vacío. */
+  function cierraPartida(m) { return m.prevImporte !== '' && m.prevImporte != null; }
+  /**
+   * Cómo va una partida: {pagos, gastado (tu parte), restante, hecho (último mov, o null si aún queda por gastar)}.
+   * Está hecha si un movimiento la cierra (aunque costara menos) o si las compras parciales ya suman lo previsto.
+   */
+  function estadoPartida(pagos, importe, esAhorro) {
+    pagos = pagos || [];
+    var gastado = r2(pagos.reduce(function (a, m) { return a + (m.tipo === 'gasto' ? parteMia(m) : num(m.importe)); }, 0));
+    var restante = r2(Math.max(0, num(importe) - gastado));
+    var fin = pagos.length > 0 && (esAhorro || restante < 0.005 || pagos.some(cierraPartida));
+    return { pagos: pagos, gastado: gastado, restante: fin ? 0 : restante, hecho: fin ? pagos[pagos.length - 1] : null };
   }
 
   /**
    * Previsión de un mes: fijos que tocan + partidas manuales.
-   * Cada línea: {clave, origen ('fijo'|'prev'), ref, concepto, importe, cat, sub, fecha, esAhorro, hecho (mov|null), retrasado}
+   * Cada línea: {clave, origen ('fijo'|'prev'), ref, concepto, importe, cat, sub, fecha, esAhorro, retrasado} y lo de estadoPartida: pagos, gastado, restante, hecho (mov|null)
    */
   function prevision(st, mes, hoy) {
-    var h = hechos(st), out = [];
+    var h = pagosPrevistos(st), out = [];
+    function poner(l) { var e = estadoPartida(h[l.clave], l.importe, l.esAhorro); for (var k in e) l[k] = e[k]; out.push(l); return l; }
     // El ahorro solo aparece cuando ya se ha apuntado la nómina del mes (o si ya está hecho).
     var hayNomina = (st.movimientos || []).some(function (m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && mesDe(m.fecha) === mes; });
     (st.fijos || []).slice().sort(function (a, b) { return (+a.orden || 0) - (+b.orden || 0); }).forEach(function (f) {
       ocurrencias(f, mes).forEach(function (o) {
-        var esAhorro = f.tipo === 'ahorro', hecho = h[o.clave] || null;
-        if (esAhorro && !hecho && !hayNomina) return;
-        out.push({
+        var esAhorro = f.tipo === 'ahorro';
+        if (esAhorro && !h[o.clave] && !hayNomina) return;
+        var l = poner({
           clave: o.clave, origen: 'fijo', ref: f, icono: f.icono || '', concepto: esAhorro ? 'Ahorro ' + nombreMes(mes) : f.concepto,
           importe: esAhorro ? objetivoMes(st, mes) : num(f.importe), cat: esAhorro ? 'Ahorro' : f.cat, sub: esAhorro ? 'Trade Republic' : f.sub,
-          fecha: o.fecha, esAhorro: esAhorro, hecho: hecho,
-          retrasado: !esAhorro && !hecho && !!o.fecha && !!hoy && diffDays(o.fecha, hoy) >= 2
+          fecha: o.fecha, esAhorro: esAhorro
         });
+        l.retrasado = !esAhorro && !l.hecho && !!o.fecha && !!hoy && diffDays(o.fecha, hoy) >= 2;
       });
     });
     (st.previsiones || []).forEach(function (p) {
       if (p.mes !== mes) return;
-      var clave = 'prev:' + p.id;
-      out.push({ clave: clave, origen: 'prev', ref: p, icono: '', concepto: p.concepto, importe: num(p.importe), cat: p.cat, sub: p.sub, fecha: '', esAhorro: false, hecho: h[clave] || null, retrasado: false });
+      poner({ clave: 'prev:' + p.id, origen: 'prev', ref: p, icono: '', concepto: p.concepto, importe: num(p.importe), cat: p.cat, sub: p.sub, fecha: '', esAhorro: false, retrasado: false });
     });
     out.sort(function (a, b) {
       if (!!a.hecho !== !!b.hecho) return a.hecho ? 1 : -1;
@@ -205,15 +219,15 @@ var HuchaCore = (function () {
 
   /** Partidas de la previsión de meses anteriores que no llegaste a marcar (para pasarlas al mes actual). */
   function partidasSinPagar(st, mes) {
-    var h = hechos(st);
-    return (st.previsiones || []).filter(function (p) { return p.mes < mes && !h['prev:' + p.id]; })
+    var h = pagosPrevistos(st);
+    return (st.previsiones || []).filter(function (p) { return p.mes < mes && !estadoPartida(h['prev:' + p.id], p.importe).hecho; })
       .sort(function (a, b) { return a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0; });
   }
 
   function resumenPrevision(st, mes, hoy) {
     var lineas = prevision(st, mes, hoy), pendiente = 0, total = 0;
     // El ahorro a Trade Republic aparece en la lista para marcarlo, pero no se resta de «Te quedaría».
-    lineas.forEach(function (l) { if (l.esAhorro) return; total += l.importe; if (!l.hecho) pendiente += l.importe; });
+    lineas.forEach(function (l) { if (l.esAhorro) return; total += l.importe; pendiente += l.restante; });
     var s = saldo(st, SANT);
     return { lineas: lineas, pendiente: r2(pendiente), total: r2(total), saldo: s, quedaria: r2(s - pendiente) };
   }
@@ -491,7 +505,7 @@ var HuchaCore = (function () {
     r2: r2, num: num, fmt: fmt, uid: uid, cfg: cfg,
     parteMia: parteMia, devuelto: devuelto, neto: neto, efecto: efecto, saldo: saldo,
     categoriasBase: categoriasBase, icono: icono,
-    ocurrencias: ocurrencias, prevision: prevision, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
+    ocurrencias: ocurrencias, prevision: prevision, pagosPrevistos: pagosPrevistos, estadoPartida: estadoPartida, cierraPartida: cierraPartida, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
     deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, partidasSinPagar: partidasSinPagar, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
     filaAhorro: filaAhorro, interesEstimado: interesEstimado, ahorroMes: ahorroMes, resumenAhorro: resumenAhorro, mesInicio: mesInicio,
     resumenMes: resumenMes, aplicarOps: aplicarOps, estadoEjemplo: estadoEjemplo

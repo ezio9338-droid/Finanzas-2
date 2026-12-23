@@ -148,9 +148,19 @@
     return f && f.icono ? f.icono : '';
   }
   function lineaPrev(clave) {
-    var mes = clave.indexOf('fijo:') === 0 ? clave.split(':')[2].slice(0, 7) : C.mesDe(hoy());
+    var mes = C.mesDe(hoy());
+    if (clave.indexOf('fijo:') === 0) mes = clave.split(':')[2].slice(0, 7);
+    else (V.previsiones || []).forEach(function (p) { if ('prev:' + p.id === clave) mes = p.mes; });
     return C.prevision(V, mes, hoy()).filter(function (l) { return l.clave === clave; })[0];
   }
+  /** Cómo va una partida añadida a mano (gastado, restante…). */
+  function estadoPrev(p) { return C.estadoPartida(C.pagosPrevistos(V)['prev:' + p.id], p.importe); }
+  /** Operaciones para borrar una partida: sus compras se quedan, como gastos fuera de la previsión. */
+  function opsBorrarPartida(p) {
+    return estadoPrev(p).pagos.map(function (m) { var q = clone(m); q.previsto = ''; q.prevImporte = ''; return { op: 'mov', mov: q }; }).concat([{ op: 'borrarPrev', id: p.id }]);
+  }
+  /** Da por terminada una partida gastada a medias: su última compra pasa a cerrarla. */
+  function opCerrarPartida(pagos, importe) { var q = clone(pagos[pagos.length - 1]); q.prevImporte = C.r2(importe); return { op: 'mov', mov: q }; }
   /** Más reciente primero; el mismo día, por orden de creación (editar no lo sube arriba). */
   function ordenMovs(a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.act || 0) - (a.act || 0); }
 
@@ -208,7 +218,7 @@
     if (viejas.length) {
       var mesesV = viejas.map(function (p) { return C.nombreMes(p.mes); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' y ');
       h += '<div class="alert">📌<div class="grow">Tienes <b class="k">' + viejas.length + (viejas.length === 1 ? ' partida' : ' partidas') + '</b> de ' + mesesV + ' sin marcar (' +
-        fmt(viejas.reduce(function (a, p) { return a + C.num(p.importe); }, 0)) + '): ' + viejas.map(function (p) { return esc(p.concepto); }).join(', ') + '.' +
+        fmt(viejas.reduce(function (a, p) { return a + estadoPrev(p).restante; }, 0)) + '): ' + viejas.map(function (p) { return esc(p.concepto); }).join(', ') + '.' +
         '<div><button class="link" data-act="prev-mover">Pasarlas a ' + C.nombreMes(mes) + '</button> · <button class="link" data-act="prev-borrar-viejas">Borrarlas</button></div></div></div>';
     }
     var pend = rp.lineas.filter(function (l) { return !l.hecho; }), hechas = rp.lineas.filter(function (l) { return l.hecho; });
@@ -216,7 +226,7 @@
     if (!rp.lineas.length) h += '<div class="empty">Añade lo que prevés gastar este mes.</div>';
     h += pend.map(filaPrev).join('');
     if (hechas.length) {
-      var totalH = hechas.reduce(function (a, l) { return a + C.neto(l.hecho); }, 0);
+      var totalH = hechas.reduce(function (a, l) { return a + l.gastado; }, 0);
       h += '<details class="done-list"><summary>Ya pagados (' + hechas.length + ') · ' + fmt(totalH) + '</summary>' + hechas.map(filaPrev).join('') + '</details>';
     }
     var futuras = (V.previsiones || []).filter(function (p) { return p.mes > mes; });
@@ -233,17 +243,18 @@
   function filaPrev(l) {
     var info;
     if (l.hecho) {
-      var real = C.neto(l.hecho);
-      info = 'Pagado el ' + fCorta(l.hecho.fecha) + (Math.abs(real - l.importe) > 0.004 ? ' · previsto ' + fmt(l.importe) : '');
-    } else if (l.esAhorro) info = (l.fecha ? 'Día ' + +l.fecha.slice(8) + ' · ' : '') + 'a Trade Republic · no se resta';
+      info = (l.pagos.length > 1 ? l.pagos.length + ' compras' : 'Pagado el ' + fCorta(l.hecho.fecha)) + (Math.abs(l.gastado - l.importe) > 0.004 ? ' · previsto ' + fmt(l.importe) : '');
+    } else if (l.pagos.length) info = 'Gastado ' + fmt0(l.gastado) + ' de ' + fmt0(l.importe);
+    else if (l.esAhorro) info = (l.fecha ? 'Día ' + +l.fecha.slice(8) + ' · ' : '') + 'a Trade Republic · no se resta';
     else if (l.origen === 'prev') info = 'Añadido a mano';
     else if (!l.fecha) info = 'Sin día fijo';
     else info = (l.ref.frecuencia === 'dias' ? fCorta(l.fecha) : 'Día ' + +l.fecha.slice(8)) + (l.retrasado ? ' · con retraso' : '');
-    var importe = l.hecho ? C.neto(l.hecho) : l.importe;
+    var importe = l.hecho ? l.gastado : l.restante;
     var tap = l.origen === 'prev' ? ' tap" data-act="partida" data-id="' + esc(l.ref.id) : '';
     return '<div class="item' + (l.retrasado ? ' late' : '') + (l.hecho ? ' done' : '') + tap + '">' +
       '<div class="emo' + (l.esAhorro ? ' tr' : '') + '">' + esc(l.icono || (l.esAhorro ? '🐷' : icono(l.cat))) + '</div>' +
-      '<div class="grow"><div class="t">' + esc(l.concepto) + '</div><small>' + info + '</small></div>' +
+      '<div class="grow"><div class="t">' + esc(l.concepto) + '</div><small>' + info + '</small>' +
+      (!l.hecho && l.pagos.length ? '<div class="bar"><i style="width:' + Math.min(100, l.gastado / l.importe * 100) + '%"></i></div>' : '') + '</div>' +
       '<span class="amt">' + fmt(importe) + '</span>' +
       sw(!!l.hecho, l.hecho ? 'desmarcar' : 'marcar', 'data-k="' + esc(l.clave) + '" aria-label="' + esc(l.concepto) + ' pagado"') + '</div>';
   }
@@ -521,7 +532,7 @@
     // El ahorro a Trade no entra en estas cuentas (va en Ahorro), igual que en «Te quedaría».
     var rp = C.resumenPrevision(V, mv, t), realH = 0, prevH = 0;
     var gastosPrev = rp.lineas.filter(function (l) { return !l.esAhorro; }), ahorroL = rp.lineas.filter(function (l) { return l.esAhorro; })[0];
-    gastosPrev.forEach(function (l) { if (l.hecho) { realH += C.neto(l.hecho); prevH += l.importe; } });
+    gastosPrev.forEach(function (l) { realH += l.gastado; if (l.pagos.length) prevH += l.importe - l.restante; });
     var fueraMovs = V.movimientos.filter(function (m) { return m.tipo === 'gasto' && !m.previsto && C.mesDe(m.fecha) === mv && C.parteMia(m) > 0; })
       .sort(function (x, y) { return C.parteMia(y) - C.parteMia(x); });
     var fuera = C.resumenMes(V, mv).fueraPrevision, este = pasado ? 'ese' : 'este', pend = pasado ? 'Sin marcar' : 'Pendiente';
@@ -529,11 +540,10 @@
     var expl = '<details class="done-list"><summary>¿De dónde sale?</summary><div class="explica">' +
       '<p><b>Previsto en total</b> (' + fmt(rp.total) + '): lo que esperabas gastar ' + este + ' mes en tus gastos fijos y en las partidas que añadiste a la previsión.' +
       (ahorroL ? ' El ahorro a Trade (' + fmt(ahorroL.importe) + ') no se cuenta aquí: va en la pestaña Ahorro.' : '') + '</p>' +
-      '<p><b>Pagado de lo previsto</b> (' + fmt(realH) + '): lo que de verdad pagaste en las partidas ya marcadas. Entre paréntesis, lo que tenías previsto para esas mismas partidas, si no coincide.</p>' +
-      '<p><b>' + pend + '</b> (' + fmt(rp.pendiente) + '): lo previsto en las partidas que ' + (pasado ? 'no marcaste' : 'aún no has marcado') + '.</p>' +
+      '<p><b>Pagado de lo previsto</b> (' + fmt(realH) + '): lo que de verdad pagaste en las partidas ya marcadas y las compras que apuntaste a las demás (solo tu parte). Entre paréntesis, lo que tenías previsto para esas mismas partidas, si no coincide.</p>' +
+      '<p><b>' + pend + '</b> (' + fmt(rp.pendiente) + '): lo que ' + (pasado ? 'quedó sin gastar en las partidas que no marcaste' : 'queda por gastar en las partidas que aún no has marcado') + '.</p>' +
       gastosPrev.map(function (l) {
-        var real = l.hecho ? C.neto(l.hecho) : null;
-        return filaE(esc(l.concepto), l.hecho ? 'previsto ' + fmt(l.importe) : pend.toLowerCase(), l.hecho ? fmt(real) : fmt(l.importe), l.hecho ? '' : 'mut');
+        return filaE(esc(l.concepto), l.hecho ? 'previsto ' + fmt(l.importe) : (l.pagos.length ? 'gastado ' + fmt(l.gastado) + ' de ' + fmt(l.importe) + ' · ' : '') + pend.toLowerCase(), fmt(l.hecho ? l.gastado : l.restante), l.hecho ? '' : 'mut');
       }).join('') +
       '<p><b>Gastos fuera de la previsión</b> (' + fmt(fuera) + '): lo que ' + (pasado ? 'gastaste' : 'has gastado') + ' ' + este + ' mes sin partida en la previsión (solo tu parte, y descontando devoluciones).</p>' +
       (fueraMovs.length ? fueraMovs.map(function (m) { return filaE(esc(m.concepto || m.sub || m.cat), fCorta(m.fecha), fmt(C.parteMia(m))); }).join('') : '<p class="mut">Ninguno.</p>') +
@@ -690,6 +700,18 @@
     var extraPrevio = f.id ? mov(f.id + '-extra') : null;
     if (extraPrevio) { f.importe = aInput(C.r2(C.num(f.importe) + C.num(extraPrevio.importe))); f.sobra = 'quedo'; }
 
+    /** Partidas a las que se puede apuntar este gasto: las del mes de su fecha y las añadidas a mano para el siguiente. */
+    function opcionesPrev() {
+      var mesF = C.mesDe(f.fecha || t), sig = C.mesSig(mesF);
+      var ls = C.prevision(V, mesF, t).concat(C.prevision(V, sig, t).filter(function (l) { return l.origen === 'prev'; }))
+        .filter(function (l) { return !l.esAhorro && !l.hecho && l.clave !== f.previsto; });
+      ls = ls.filter(function (l) { return f.cat && l.cat === f.cat; }).concat(ls.filter(function (l) { return !f.cat || l.cat !== f.cat; }));
+      var h = '<option value="">Ninguna</option>', act = f.previsto ? lineaPrev(f.previsto) : null;
+      if (f.previsto) h += '<option value="' + esc(f.previsto) + '" selected>' + esc(act ? act.concepto : 'Partida ya borrada') + (act && !act.hecho ? ' · quedan ' + fmt(act.restante) : '') + '</option>';
+      return h + ls.map(function (l) {
+        return '<option value="' + esc(l.clave) + '">' + esc(l.concepto) + (l.origen === 'prev' && l.ref.mes !== mesF ? ' (' + C.nombreMes(l.ref.mes) + ')' : '') + ' · quedan ' + fmt(l.restante) + '</option>';
+      }).join('');
+    }
     function pintar() {
       var h = '<div class="seg">' + [['gasto', 'Gasto'], ['ingreso', 'Ingreso'], ['transferencia', 'Transferencia']].map(function (o) {
         return '<button class="' + (f.tipo === o[0] ? 'on' : '') + '" data-set="tipo" data-v="' + o[0] + '">' + o[1] + '</button>';
@@ -727,6 +749,8 @@
         '<div class="frow"><span class="k">Cantidad</span><input class="big amt" data-f="importe" inputmode="decimal" placeholder="0,00 €" value="' + esc(f.importe) + '" enterkeyhint="done"><button class="calcbtn" data-act="calc" data-t="importe" aria-label="Calculadora para la cantidad">🧮</button></div>' +
         '<div class="frow"><span class="k">Fecha</span><input type="date" data-f="fecha" value="' + esc(f.fecha) + '"></div></div>';
       if (f.tipo === 'gasto') {
+        h += '<div class="field"><div class="frow"><span class="k">📌 Previsión</span><select data-prev aria-label="Partida de la previsión">' + opcionesPrev() + '</select></div></div>' +
+          (f.previsto ? '<p class="note">' + (f.prevImporte !== '' ? 'Con este gasto la partida quedó pagada (previsto ' + fmt(f.prevImporte) + ').' : 'Se descuenta de esa partida; lo que sobre sigue pendiente.') + '</p>' : '');
         h += '<div class="field"><div class="frow"><span>Compartido</span>' + sw(f.compartido, 'toggle-comp') + '</div>';
         if (f.compartido) {
           h += '<div class="frow"><span class="k">Mi parte</span><b class="amt mia" data-mia>' + esc(textoMia()) + '</b></div>';
@@ -753,7 +777,7 @@
       }
       h += '<p class="hint" data-err>' + esc(pista()) + '</p>';
       if (f.deboId) h += '<p class="note">Al guardar, se quitará de tu lista «Debo». Si cancelas, se queda donde estaba.</p>';
-      if (f.previsto) h += '<p class="note">Viene de la previsión del mes' + (f.prevImporte !== '' ? ' (previsto ' + fmt(f.prevImporte) + ')' : '') + '.</p>';
+      if (f.previsto && f.tipo === 'transferencia') h += '<p class="note">Viene de la previsión del mes' + (f.prevImporte !== '' ? ' (previsto ' + fmt(f.prevImporte) + ')' : '') + '.</p>';
       if (f.id) h += '<button class="btn block danger" data-act="borrar-mov">Borrar movimiento</button>';
       return h;
     }
@@ -808,6 +832,15 @@
       onGuardar: guardar,
       onInput: function (e) {
         var el = e.target;
+        if (el.dataset.prev !== undefined) {
+          if (e.type !== 'change') return;
+          f.previsto = el.value;
+          f.prevImporte = m && m.previsto === f.previsto && m.prevImporte !== undefined ? m.prevImporte : ''; // vacío: compra parcial
+          var lp = f.previsto && lineaPrev(f.previsto);
+          if (lp && !f.cat && lp.cat) { f.cat = lp.cat; f.sub = lp.sub || ''; }
+          repintar(body, pintar()); return;
+        }
+        if (el.dataset.f === 'fecha') { f.fecha = el.value; var sp = $('[data-prev]', body); if (sp) sp.innerHTML = opcionesPrev(); }
         if (el.dataset.f) {
           f[el.dataset.f] = el.value; actualizarPista();
           // Al terminar de escribir, muestra u oculta la elección de qué hacer con lo que sobra.
@@ -819,7 +852,7 @@
         var s = e.target.closest('[data-set]'), a = e.target.closest('[data-act]');
         if (s) {
           var k = s.dataset.set, v = s.dataset.v;
-          if (k === 'tipo' && f.tipo !== v) { f.tipo = v; f.cat = ''; f.sub = ''; }
+          if (k === 'tipo' && f.tipo !== v) { if (m && m.tipo === 'transferencia') { f.previsto = v === m.tipo ? m.previsto || '' : ''; f.prevImporte = f.previsto ? m.prevImporte : ''; } f.tipo = v; f.cat = ''; f.sub = ''; }
           else if (k === 'cat') { f.cat = v; f.sub = ''; }
           else if (k === 'sub') f.sub = f.sub === v ? '' : v;
           else if (k === 'salda') { f.salda = v; var d = C.deudas(V).filter(function (x) { return C.clavePersona(x.persona) === C.clavePersona(v); })[0]; if (d && !f.importe) f.importe = aInput(d.pendiente); }
@@ -874,6 +907,8 @@
         m2.devuelto = C.r2(C.num(f.devuelto)); m2.fechaDevuelto = f.fechaDevuelto || f.fecha;
         if (m2.devuelto > importe) return error(body, 'Lo devuelto no puede ser más que lo que pagaste.');
       }
+      // Un ingreso no gasta previsión, y al cambiar un gasto a transferencia (o al revés) deja de valer la que tenía
+      if (f.tipo === 'ingreso' || (f.tipo === 'transferencia' && !(m && m.tipo === 'transferencia'))) { m2.previsto = ''; m2.prevImporte = ''; }
       if (!m2.concepto) m2.concepto = f.sub || f.cat;
       if (f.tipo === 'gasto' && f.pendOn) {
         var pend = C.r2(C.num(f.devolPend));
@@ -968,7 +1003,7 @@
 
   function confirmarBorrado(f) {
     abrirHoja({
-      titulo: 'Borrar movimiento', html: '<p>Se borrará «' + esc(f.concepto || 'movimiento') + '» de ' + fmt(C.num(f.importe)) + (f.previsto ? ' y la partida volverá a pendientes' : '') + '.</p><button class="btn block danger" data-act="si">Borrar</button>',
+      titulo: 'Borrar movimiento', html: '<p>Se borrará «' + esc(f.concepto || 'movimiento') + '» de ' + fmt(C.num(f.importe)) + (f.previsto ? ' y ese dinero volverá a estar pendiente en la previsión' : '') + '.</p><button class="btn block danger" data-act="si">Borrar</button>',
       onClick: function (e) {
         if (!e.target.closest('[data-act="si"]')) return;
         var ops = [{ op: 'borrar', id: f.id }];
@@ -980,28 +1015,37 @@
 
   // ---------- Marcar / desmarcar partidas y fijos ----------
   function abrirMarcar(l, mensaje) {
-    var s = { importe: aInput(l.importe), fecha: hoy() };
+    var s = { importe: aInput(l.restante || l.importe), fecha: hoy() }, parcial = !l.esAhorro;
     var html = (mensaje ? '<p class="note" style="margin:0">' + esc(mensaje) + '</p>' : '') +
+      (l.pagos.length ? '<p class="note" style="margin:0">Llevas ' + fmt(l.gastado) + ' de ' + fmt(l.importe) + '. Quedan ' + fmt(l.restante) + '.</p>' : '') +
       '<div class="field"><div class="frow"><span class="k">Cantidad</span><input class="big amt" data-f="importe" inputmode="decimal" value="' + esc(s.importe) + '"></div>' +
       '<div class="frow"><span class="k">Fecha</span><input type="date" data-f="fecha" value="' + s.fecha + '"></div></div>' +
-      '<p class="hint">' + (l.esAhorro ? 'Se apuntará como transferencia de Santander a Trade Republic.' : 'Se apuntará como gasto en ' + esc(l.cat || 'su categoría') + '. Corrige la cantidad si no coincide.') + '</p>' +
-      '<button class="btn primary block" data-act="ok">Marcar como pagado</button>';
+      '<p class="hint" data-err>' + (l.esAhorro ? 'Se apuntará como transferencia de Santander a Trade Republic.' : 'Se apuntará como gasto en ' + esc(l.cat || 'su categoría') + '. Corrige la cantidad si no coincide.') + '</p>' +
+      '<button class="btn primary block" data-act="ok">Marcar como pagado</button>' +
+      (parcial ? '<button class="btn block" data-act="parte">Es solo una parte: dejar el resto pendiente</button>' : '') +
+      (l.pagos.length ? '<button class="btn block" data-act="cerrar">No voy a gastar más: cerrar partida</button>' : '');
     var body = abrirHoja({
       titulo: l.concepto, guardar: '', html: html,
       onInput: function (e) { if (e.target.dataset.f) s[e.target.dataset.f] = e.target.value; },
-      onClick: function (e) { if (e.target.closest('[data-act="ok"]')) ok(); }
+      onClick: function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return;
+        if (b.dataset.act === 'ok') ok(false);
+        else if (b.dataset.act === 'parte') ok(true);
+        else if (b.dataset.act === 'cerrar') { cerrarHoja(true); commit([opCerrarPartida(l.pagos, l.importe)]); toast('✓ ' + l.concepto); }
+      }
     });
-    function ok() {
+    function ok(esParte) {
       var imp = C.r2(C.num(s.importe));
       if (!(imp > 0)) return error(body, 'Escribe la cantidad.');
       if (!s.fecha) return error(body, 'Elige la fecha.');
       var m = {
         id: C.uid(), fecha: s.fecha, tipo: l.esAhorro ? 'transferencia' : 'gasto', importe: imp, cuenta: SANT, destino: l.esAhorro ? TRADE : '',
-        cat: l.cat || '', sub: l.sub || '', concepto: l.concepto, miParte: '', pagaDeuda: '', previsto: l.clave, prevImporte: C.r2(l.importe), act: Date.now()
+        cat: l.cat || '', sub: l.sub || '', concepto: l.concepto, miParte: '', pagaDeuda: '', previsto: l.clave, prevImporte: esParte ? '' : C.r2(l.importe), act: Date.now()
       };
       cerrarHoja(true);
       commit([{ op: 'mov', mov: m }]);
-      toast('✓ ' + l.concepto);
+      var queda = C.r2(l.restante - imp);
+      toast(esParte && queda > 0 ? 'Apuntado · quedan ' + fmt(queda) : '✓ ' + l.concepto);
     }
   }
   /** Ha llegado una devolución pendiente: rebaja el gasto original y la quita de la lista. */
@@ -1067,12 +1111,25 @@
   }
 
   function abrirDesmarcar(l) {
-    var m = l.hecho;
+    var m = l.hecho, resto = C.r2(l.importe - l.gastado), varias = l.pagos.length > 1, reabrir = !l.esAhorro && resto > 0.004;
     abrirHoja({
-      titulo: 'Desmarcar', html: '<p>Se borrará el movimiento «' + esc(l.concepto) + '» de ' + fmt(m.importe) + ' del ' + fCorta(m.fecha) + ' y volverá a la lista de pendientes.</p><button class="btn block danger" data-act="si">Desmarcar</button>',
-      onClick: function (e) { if (e.target.closest('[data-act="si"]')) { cerrarHoja(true); commit([{ op: 'borrar', id: m.id }]); } }
+      titulo: 'Desmarcar', html: (varias
+        ? '<p>«' + esc(l.concepto) + '» tiene ' + l.pagos.length + ' compras. Toca una para corregirla o borrarla.</p>' + listaPagos(l.pagos)
+        : '<p>«' + esc(l.concepto) + '»: ' + fmt(m.importe) + ' el ' + fCorta(m.fecha) + '.</p>') +
+        (reabrir ? '<button class="btn block" data-act="reabrir">Mantener lo gastado y dejar ' + fmt(resto) + ' pendientes</button>' : '') +
+        (varias ? '' : '<button class="btn block danger" data-act="si">Desmarcar y borrar el movimiento</button>'),
+      onClick: function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return;
+        if (b.dataset.act === 'si') { cerrarHoja(true); commit([{ op: 'borrar', id: m.id }]); }
+        else if (b.dataset.act === 'reabrir') {
+          cerrarHoja(true);
+          commit(l.pagos.filter(C.cierraPartida).map(function (x) { var q = clone(x); q.prevImporte = ''; return { op: 'mov', mov: q }; }));
+          toast('Quedan ' + fmt(resto));
+        } else if (b.dataset.act === 'editar') abrirMovimiento(mov(b.dataset.id));
+      }
     });
   }
+  function listaPagos(pagos) { return '<div class="card">' + pagos.map(filaMov).join('') + '</div>'; }
 
   // ---------- Partida de previsión ----------
   function opcionesCat(tipo, sel, vacio) {
@@ -1087,6 +1144,7 @@
     var cobrada = V.movimientos.some(function (m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && C.mesDe(m.fecha) === mesAct; });
     var s = p ? clone(p) : { id: '', mes: cobrada && +t.slice(8) >= 20 ? mesSig : mesAct, concepto: '', importe: '', cat: '', sub: '' };
     s.importe = aInput(s.importe);
+    var ep = p ? estadoPrev(p) : null;
     function pintar() {
       var opciones = [mesAct, mesSig]; if (opciones.indexOf(s.mes) < 0) opciones.unshift(s.mes);
       return '<div class="seg">' + opciones.map(function (m) {
@@ -1096,7 +1154,8 @@
         '<div class="frow"><span class="k">Importe previsto</span><input class="big amt" data-f="importe" inputmode="decimal" placeholder="0,00 €" value="' + esc(s.importe) + '"></div>' +
         '<div class="frow"><span class="k">Categoría</span><select data-f="cat">' + opcionesCat('gasto', s.cat, 'Elegir…') + '</select></div>' +
         (s.cat && subs(s.cat).length ? '<div class="frow"><span class="k">Subcategoría</span><select data-f="sub">' + opcionesSub(s.cat, s.sub) + '</select></div>' : '') + '</div>' +
-        '<p class="hint" data-err>Para ' + C.nombreMes(s.mes) + '. Cuando ocurra, marca el interruptor y corrige el importe real.</p>' +
+        '<p class="hint" data-err>Para ' + C.nombreMes(s.mes) + '. Cuando ocurra, marca el interruptor y corrige el importe real. Si lo gastas poco a poco, apunta cada compra con ＋ y elige esta partida en «Previsión».</p>' +
+        (ep && ep.pagos.length ? '<h3 class="label" style="margin:0 6px">Llevas ' + fmt(ep.gastado) + (ep.hecho ? '' : ' · quedan ' + fmt(ep.restante)) + '</h3>' + listaPagos(ep.pagos) : '') +
         (s.id ? '<button class="btn block danger" data-act="borrar">Borrar partida</button>' : '');
     }
     var body = abrirHoja({
@@ -1109,7 +1168,9 @@
       onClick: function (e) {
         var bm = e.target.closest('[data-mes]');
         if (bm) { s.mes = bm.dataset.mes; repintar(body, pintar()); return; }
-        if (e.target.closest('[data-act="borrar"]')) { cerrarHoja(true); commit([{ op: 'borrarPrev', id: s.id }]); toast('Partida borrada'); }
+        var be = e.target.closest('[data-act="editar"]');
+        if (be) { abrirMovimiento(mov(be.dataset.id)); return; }
+        if (e.target.closest('[data-act="borrar"]')) { cerrarHoja(true); commit(opsBorrarPartida(p)); toast('Partida borrada'); }
       },
       onGuardar: function () {
         var imp = C.r2(C.num(s.importe));
@@ -1320,7 +1381,7 @@
   // ---------- Meses anteriores ----------
   function abrirMes(mes) {
     var t = hoy(), r = C.resumenMes(V, mes), ls = C.prevision(V, mes, t), prev = 0, real = 0;
-    ls.forEach(function (l) { prev += l.importe; if (l.hecho) real += C.neto(l.hecho); });
+    ls.forEach(function (l) { prev += l.importe; real += l.gastado; });
     var a = C.ahorroMes(V, mes, t);
     abrirHoja({
       titulo: nombreMes(mes, true), html:
@@ -1330,7 +1391,7 @@
         '<div class="tile"><div class="k">Ahorro</div><div class="v amt">' + fmt(r.ahorro) + '</div></div>' +
         '<div class="tile"><div class="k">Ahorro cumplido</div><div class="v">' + (a.estado === 'si' ? '✓ Sí' : a.estado === 'no' ? '✗ No' : 'Pendiente') + '</div></div></div></div>' +
         '<div class="card"><h3>Previsto frente a real</h3><table class="data">' + ls.map(function (l) {
-          return '<tr><td>' + esc(l.concepto) + '<br><span class="small mut">previsto ' + fmt(l.importe) + '</span></td><td class="amt">' + (l.hecho ? fmt(C.neto(l.hecho)) : '<span class="mut">sin marcar</span>') + '</td></tr>';
+          return '<tr><td>' + esc(l.concepto) + '<br><span class="small mut">previsto ' + fmt(l.importe) + '</span></td><td class="amt">' + (l.pagos.length ? fmt(l.gastado) : '<span class="mut">sin marcar</span>') + '</td></tr>';
         }).join('') +
         '<tr><td><b>Total</b><br><span class="small mut">previsto ' + fmt(prev) + '</span></td><td class="amt"><b>' + fmt(real) + '</b></td></tr>' +
         '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(r.fueraPrevision) + '</td></tr></table><div style="height:6px"></div></div>' +
@@ -1462,8 +1523,8 @@
     else if (act === 'prev-borrar-viejas') {
       var vb = C.partidasSinPagar(V, C.mesDe(hoy()));
       abrirHoja({
-        titulo: 'Borrar partidas', html: '<p>Se borrarán ' + vb.length + (vb.length === 1 ? ' partida' : ' partidas') + ' sin marcar de meses anteriores: ' + vb.map(function (p) { return esc(p.concepto); }).join(', ') + '.</p><button class="btn block danger" data-act="si">Borrar</button>',
-        onClick: function (e) { if (e.target.closest('[data-act="si"]')) { cerrarHoja(true); commit(vb.map(function (p) { return { op: 'borrarPrev', id: p.id }; })); toast('Borradas'); } }
+        titulo: 'Borrar partidas', html: '<p>Se quitarán ' + vb.length + (vb.length === 1 ? ' partida' : ' partidas') + ' sin marcar de meses anteriores: ' + vb.map(function (p) { return esc(p.concepto); }).join(', ') + '. Las compras que ya apuntaste no se borran.</p><button class="btn block danger" data-act="si">Borrar</button>',
+        onClick: function (e) { if (e.target.closest('[data-act="si"]')) { cerrarHoja(true); commit(vb.map(function (p) { var ev = estadoPrev(p); return ev.pagos.length ? opCerrarPartida(ev.pagos, p.importe) : { op: 'borrarPrev', id: p.id }; })); toast('Borradas'); } }
       });
     }
     else if (act === 'rango') { ui.rango = id; ui.limite = 200; render(); }
