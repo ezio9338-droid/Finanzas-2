@@ -96,6 +96,7 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 | Preparar la previsión | En Santander, **＋ Añadir partida** (por ejemplo, «Cena invitación, 100 €»). |
 | Editar o mover una partida de otra previsión | Las de después de la próxima nómina salen plegadas debajo de la previsión; las antiguas, en el aviso de Santander o en **Más → Meses anteriores**. Tócala y elige **Esta previsión** o **La siguiente**. |
 | Pasar dinero entre cuentas | **＋ → Transferencia**, en un sentido o en el otro. Las transferencias a Trade Republic cuentan como aportación de ese mes. |
+| Ahorro que paso tarde | Al apuntar la transferencia a Trade, elige el mes en **🐷 Ahorro de**. El saldo cambia en su fecha, pero suma en el ahorro del mes elegido. |
 | Confirmar los intereses | En **Ahorro**, a partir del día 1, activa el interruptor del mes anterior y corrige el importe si no coincide. |
 | Verificar el ahorro de un mes | En **Ahorro**, en el mes correspondiente: **✓ Cumplido** o **✗ No**. |
 | Cambiar el objetivo de ahorro | En **Ahorro**, toca la cifra «aportado / objetivo» del mes. El de junio y diciembre se cambia mes a mes, o para siempre añadiendo una fila `objetivoExtra` en la pestaña `Config` de la hoja. |
