@@ -148,6 +148,10 @@ apps-script/Core.gs         Copia de js/core.js (tools/sync-core.sh la regenera)
 sw.js, manifest.webmanifest Modo sin conexión e instalación como app
 ```
 
+### Número de versión
+
+En **Más → Versión de la app** se ve el número de la que tienes abierta. Sale del `?v=N` de `index.html`: en cada cambio hay que subirlo ahí y en `sw.js`.
+
 ### Actualizar el Apps Script
 
 Cuando una versión cambia `apps-script/Code.gs` o `apps-script/Core.gs`:
