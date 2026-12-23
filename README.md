@@ -12,7 +12,7 @@ App web (PWA) de finanzas personales para iPhone. Guarda los datos en una hoja d
   - Total = aportaciones + intereses.
   - Desplegable por años con cada mes: objetivo (1.450 €; 2.500 € en junio y diciembre por la paga extra; editable por mes), lo aportado y los intereses estimados (3 % TAE hasta 50.000 €, 2,25 % por encima, netos del 19 %), que confirmas cuando llegan.
   - Cada mes tiene un estado: pendiente, cumplido o no cumplido. Si sacas dinero de Trade Republic, la app te avisa.
-- **Estadísticas:** mes a mes (con flechas), este año o todo: gasto por categoría (toca una para ver sus subcategorías), ingresos y gastos por mes, tasa de ahorro, previsto frente a real y calendario de meses cumplidos.
+- **Estadísticas:** mes a mes (con flechas), este año o todo: gasto por categoría (toca una para ver sus subcategorías), ingresos y gastos por mes, tasa de ahorro, previsto frente a real, evolución de Trade Republic y calendario de meses cumplidos.
 - Funciona **sin conexión** y sincroniza al volver la cobertura.
 - **Datos cifrados en el móvil** (AES-256) que se abren con **Face ID**. Ver [Seguridad](#seguridad).
 
