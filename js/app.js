@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var C = HuchaCore, SANT = C.SANT, TRADE = C.TRADE;
-  var VERSION = '1.2.0';
+  // La versión es el «?v=N» con el que index.html carga este archivo: así siempre es la del código que se está ejecutando.
+  var VERSION = (/[?&]v=(\d+)/.exec((document.currentScript || {}).src || '') || [])[1] || '?';
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
   // ---------------------------------------------------------------- utilidades
@@ -406,9 +407,9 @@
     h += '<div class="card">' + fila('📊', 'Estadísticas', '', 'sub', 'stats') + fila('📌', 'Gastos fijos', activos + ' activos', 'sub', 'fijos') +
       fila('🏷️', 'Categorías', cats('gasto').length + cats('ingreso').length + ' categorías', 'sub', 'cats') + fila('📅', 'Meses anteriores', 'Previsto frente a real', 'sub', 'meses') + '</div>';
     h += '<div class="card">' + fila('🔒', 'Seguridad', met, 'sub', 'seguridad') + fila('💾', 'Copia de seguridad', 'Descargar todos tus datos (JSON)', 'exportar', '') +
-      (modo() === 'demo' ? '' : fila('🔗', 'Conexión con la hoja', e.txt + (sync.ultimo ? ' · ' + new Date(sync.ultimo).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : ''), 'sub', 'conexion')) + '</div>';
+      (modo() === 'demo' ? '' : fila('🔗', 'Conexión con la hoja', e.txt + (sync.ultimo ? ' · ' + new Date(sync.ultimo).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : ''), 'sub', 'conexion')) +
+      '<div class="item"><div class="emo">ℹ️</div><div class="grow"><div class="t">Versión de la app</div></div><b class="amt">' + VERSION + '</b></div></div>';
     if (modo() === 'demo') h += '<button class="btn block" data-act="salir-demo">Salir del modo de ejemplo</button>';
-    h += '<p class="note" style="text-align:center">Hucha ' + VERSION + '</p>';
     return h;
   }
   function cabSub(t) { return '<button class="back" data-act="atras">‹ Más</button><div class="title">' + t + '</div>'; }
