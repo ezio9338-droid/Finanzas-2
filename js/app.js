@@ -563,6 +563,14 @@
       '<tr><td>' + pend + '</td><td class="amt">' + fmt(rp.pendiente) + '</td></tr>' +
       '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(fuera) + '</td></tr></table>' + expl + '</div>';
 
+    var ult12 = todos.slice(-12), saldos = ult12.map(function (m) { var f = C.finDeMes(m); return C.saldo(V, TRADE, f > t ? t : f); });
+    var maxT = Math.max.apply(null, saldos.concat([1]));
+    h += '<div class="card"><h3>Trade Republic <span class="amt">' + fmt(saldos[saldos.length - 1] || 0) + '</span></h3>' + columnas('tr', ult12, function (i) {
+      return '<i class="c" style="height:' + Math.max(0, saldos[i] / maxT * 100) + '%"></i>';
+    }, function (i) {
+      return '<span>' + (ult12[i] === mes ? 'Saldo hoy' : 'Saldo a fin de mes') + ' <b class="amt">' + fmt(saldos[i]) + '</b></span>';
+    }, function (m) { return cap(MESES[+m.slice(5) - 1]).slice(0, ult12.length > 8 ? 1 : 3); }) + '</div>';
+
     var am = C.resumenAhorro(V, t).meses, cumplidos = am.filter(function (a) { return a.estado === 'si'; }).length, eval_ = am.filter(function (a) { return a.estado; }).length;
     h += '<div class="card"><h3>Meses de ahorro <span>' + cumplidos + ' de ' + eval_ + ' cumplidos</span></h3><div class="cal">' + am.map(function (a) {
       return '<div class="' + (a.estado === 'si' ? 'y' : a.estado === 'no' ? 'n' : '') + '" title="' + nombreMes(a.mes, true) + '">' + cap(MESES[+a.mes.slice(5) - 1]) + (a.mes.slice(0, 4) !== mes.slice(0, 4) ? " '" + a.mes.slice(2, 4) : '') + '</div>';

@@ -230,6 +230,7 @@ details.done-list .item { border-top: 1px solid var(--line); }
 .col i { flex: 1; border-radius: 4px 4px 0 0; display: block; min-height: 2px; }
 .col i.a { background: var(--pos); }
 .col i.b { background: var(--acc2); }
+.col i.c { background: var(--tr); }
 .cols.consel .col:not(.on) { opacity: .35; }
 .collabels .on { color: var(--fg); font-weight: 700; }
 .colinfo { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0 16px 12px; font-size: 14px; min-height: 32px; }
