@@ -62,7 +62,7 @@
 
   // ---------------------------------------------------------------- estado
   var snapshot = null, queue = [], V = null;
-  var ui = { tab: 'santander', sub: null, q: '', rango: 'mes', desde: '', hasta: '', limite: 200, stats: 'mes', statsMes: '' };
+  var ui = { tab: 'santander', sub: null, q: '', rango: 'mes', desde: '', hasta: '', limite: 200, stats: 'mes', statsMes: '', statsCats: {}, statsCol: {} };
   var sync = { estado: 'idle', ultimo: 0, error: '' }, syncing = false, syncTimer = null;
   var sesion = { url: '', clave: '' }, llave = null, caja = null, seguridad = null;
 
@@ -444,13 +444,41 @@
     }).join('') + '</div>';
   }
 
-  function hbars(porCat) {
+  /** Gasto (tu parte) por subcategoría en esos meses: {cat: {sub: importe}}. Lo que no tiene subcategoría va en ''. */
+  function gastoPorSub(meses) {
+    var out = {};
+    V.movimientos.forEach(function (m) {
+      if (m.tipo !== 'gasto' || meses.indexOf(C.mesDe(m.fecha)) < 0) return;
+      var c = m.cat || 'Sin categoría', s = m.sub || '', o = out[c] = out[c] || {};
+      o[s] = C.r2((o[s] || 0) + C.parteMia(m));
+    });
+    return out;
+  }
+  /** Barras por categoría; al tocar una se despliegan sus subcategorías. */
+  function hbars(porCat, meses) {
+    var porSub = gastoPorSub(meses);
     var ks = Object.keys(porCat).filter(function (k) { return porCat[k] > 0; }).sort(function (a, b) { return porCat[b] - porCat[a]; });
     if (!ks.length) return '<div class="empty">Sin gastos en este periodo.</div>';
     var max = porCat[ks[0]];
     return ks.map(function (k) {
-      return '<div class="hbar"><span>' + icono(k) + '</span><div><div class="small" style="margin-bottom:3px">' + esc(k) + '</div><div class="track"><i style="width:' + Math.max(2, porCat[k] / max * 100) + '%"></i></div></div><span class="amt">' + fmt(porCat[k]) + '</span></div>';
+      var ss = porSub[k] || {};
+      return '<details class="hcat" data-cat="' + esc(k) + '"' + (ui.statsCats[k] ? ' open' : '') + '><summary class="hbar"><span>' + icono(k) + '</span><div><div class="small" style="margin-bottom:3px">' + esc(k) + '</div><div class="track"><i style="width:' + Math.max(2, porCat[k] / max * 100) + '%"></i></div></div><span class="amt">' + fmt(porCat[k]) + '</span><span class="chev">›</span></summary>' +
+        '<div class="hsubs">' + Object.keys(ss).filter(function (x) { return ss[x] > 0; }).sort(function (x, y) { return ss[y] - ss[x]; }).map(function (x) {
+          return '<div class="mline"><span>' + (x ? esc(x) : 'Sin subcategoría') + ' <small class="mut">' + Math.round(ss[x] / porCat[k] * 100) + ' %</small></span><b class="amt">' + fmt(ss[x]) + '</b></div>';
+        }).join('') + '</div></details>';
     }).join('') + '<div style="height:8px"></div>';
+  }
+
+  /**
+   * Columnas de una gráfica: se tocan para ver sus cantidades debajo.
+   * meses: [AAAA-MM]; barras(i) → html de las barras; texto(i) → cantidades; etiqueta(m) → nombre corto.
+   */
+  function columnas(id, meses, barras, texto, etiqueta) {
+    var sel = meses.indexOf(ui.statsCol[id]);
+    return '<div class="cols' + (sel >= 0 ? ' consel' : '') + '">' + meses.map(function (m, i) {
+      return '<button class="col' + (i === sel ? ' on' : '') + '" data-act="stats-col" data-g="' + id + '" data-id="' + m + '" aria-pressed="' + (i === sel) + '" aria-label="' + nombreMes(m, true) + '">' + barras(i) + '</button>';
+    }).join('') + '</div><div class="collabels">' + meses.map(function (m, i) { return '<span' + (i === sel ? ' class="on"' : '') + '>' + etiqueta(m) + '</span>'; }).join('') + '</div>' +
+      '<div class="colinfo" aria-live="polite">' + (sel >= 0 ? '<b>' + nombreMes(meses[sel], true) + '</b>' + texto(sel) : '<span class="mut">Toca una barra para ver la cantidad.</span>') + '</div>';
   }
 
   function vistaStats() {
@@ -478,13 +506,15 @@
       '<div class="tile"><div class="k">Gastos (tu parte)</div><div class="v amt neg">' + fmt(tot.gastos) + '</div></div>' +
       '<div class="tile"><div class="k">Ahorro</div><div class="v amt">' + fmt(tot.ahorro) + '</div></div>' +
       '<div class="tile"><div class="k">Tasa de ahorro</div><div class="v">' + tasa + '</div></div></div></div>';
-    h += '<div class="card"><h3>Gasto por categoría <span class="amt">' + fmt(tot.gastos) + '</span></h3>' + hbars(tot.porCategoria) + '</div>';
+    h += '<div class="card"><h3>Gasto por categoría <span class="amt">' + fmt(tot.gastos) + '</span></h3>' + hbars(tot.porCategoria, sel) + '</div>';
 
     var ult = todos.slice(-6), rs = ult.map(function (m) { return C.resumenMes(V, m); });
     var max = Math.max.apply(null, rs.map(function (r) { return Math.max(r.ingresos, r.gastos, 1); }));
-    h += '<div class="card"><h3>Ingresos y gastos <span>Últimos meses</span></h3><div class="cols">' + rs.map(function (r) {
-      return '<div class="col" title="' + nombreMes(r.mes) + ': ingresos ' + fmt(r.ingresos) + ', gastos ' + fmt(r.gastos) + '"><i class="a" style="height:' + (r.ingresos / max * 100) + '%"></i><i class="b" style="height:' + (r.gastos / max * 100) + '%"></i></div>';
-    }).join('') + '</div><div class="collabels">' + ult.map(function (m) { return '<span>' + cap(MESES[+m.slice(5) - 1]) + '</span>'; }).join('') + '</div>' +
+    h += '<div class="card"><h3>Ingresos y gastos <span>Últimos meses</span></h3>' + columnas('ig', ult, function (i) {
+      return '<i class="a" style="height:' + (rs[i].ingresos / max * 100) + '%"></i><i class="b" style="height:' + (rs[i].gastos / max * 100) + '%"></i>';
+    }, function (i) {
+      return '<span>Ingresos <b class="amt pos">' + fmt(rs[i].ingresos) + '</b></span><span>Gastos <b class="amt neg">' + fmt(rs[i].gastos) + '</b></span>';
+    }, function (m) { return cap(MESES[+m.slice(5) - 1]); }) +
       '<div class="legend"><span><i style="background:var(--pos)"></i>Ingresos</span><span><i style="background:var(--acc2)"></i>Gastos</span></div></div>';
 
     // El ahorro a Trade no entra en estas cuentas (va en Ahorro), igual que en «Te quedaría».
@@ -515,9 +545,11 @@
 
     var ult12 = todos.slice(-12), saldos = ult12.map(function (m) { var f = C.finDeMes(m); return C.saldo(V, TRADE, f > t ? t : f); });
     var maxT = Math.max.apply(null, saldos.concat([1]));
-    h += '<div class="card"><h3>Trade Republic <span class="amt">' + fmt(saldos[saldos.length - 1] || 0) + '</span></h3><div class="cols">' + saldos.map(function (s, i) {
-      return '<div class="col" title="' + nombreMes(ult12[i]) + ': ' + fmt(s) + '"><i class="c" style="height:' + Math.max(0, s / maxT * 100) + '%"></i></div>';
-    }).join('') + '</div><div class="collabels">' + ult12.map(function (m) { return '<span>' + cap(MESES[+m.slice(5) - 1]).slice(0, ult12.length > 8 ? 1 : 3) + '</span>'; }).join('') + '</div></div>';
+    h += '<div class="card"><h3>Trade Republic <span class="amt">' + fmt(saldos[saldos.length - 1] || 0) + '</span></h3>' + columnas('tr', ult12, function (i) {
+      return '<i class="c" style="height:' + Math.max(0, saldos[i] / maxT * 100) + '%"></i>';
+    }, function (i) {
+      return '<span>' + (ult12[i] === mes ? 'Saldo hoy' : 'Saldo a fin de mes') + ' <b class="amt">' + fmt(saldos[i]) + '</b></span>';
+    }, function (m) { return cap(MESES[+m.slice(5) - 1]).slice(0, ult12.length > 8 ? 1 : 3); }) + '</div>';
 
     var am = C.resumenAhorro(V, t).meses, cumplidos = am.filter(function (a) { return a.estado === 'si'; }).length, eval_ = am.filter(function (a) { return a.estado; }).length;
     h += '<div class="card"><h3>Meses de ahorro <span>' + cumplidos + ' de ' + eval_ + ' cumplidos</span></h3><div class="cal">' + am.map(function (a) {
@@ -1301,7 +1333,7 @@
         }).join('') +
         '<tr><td><b>Total</b><br><span class="small mut">previsto ' + fmt(prev) + '</span></td><td class="amt"><b>' + fmt(real) + '</b></td></tr>' +
         '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(r.fueraPrevision) + '</td></tr></table><div style="height:6px"></div></div>' +
-        '<div class="card"><h3>Gasto por categoría</h3>' + hbars(r.porCategoria) + '</div>'
+        '<div class="card"><h3>Gasto por categoría</h3>' + hbars(r.porCategoria, [mes]) + '</div>'
     });
   }
 
@@ -1414,7 +1446,7 @@
     else if (act === 'demo') entrarDemo();
     else if (act === 'ir') irA(id);
     else if (act === 'exportar') abrirExportar();
-    else if (act === 'sub') { ui.sub = id; if (id === 'stats') ui.statsMes = ''; render(); window.scrollTo(0, 0); }
+    else if (act === 'sub') { ui.sub = id; if (id === 'stats') { ui.statsMes = ''; ui.statsCats = {}; ui.statsCol = {}; } render(); window.scrollTo(0, 0); }
     else if (act === 'atras') { ui.sub = null; render(); window.scrollTo(0, 0); }
     else if (act === 'editar') { var m = mov(id); if (m) abrirMovimiento(m); }
     else if (act === 'marcar') { var l = lineaPrev(a.dataset.k); if (l) abrirMarcar(l); }
@@ -1453,6 +1485,7 @@
     else if (act === 'cat') abrirCategoria(id);
     else if (act === 'cat-nueva') abrirCategoria(null, id);
     else if (act === 'mes') abrirMes(id);
+    else if (act === 'stats-col') { var g = a.dataset.g; ui.statsCol[g] = ui.statsCol[g] === id ? '' : id; render(); }
     else if (act === 'stats-mes') { ui.statsMes = id; render(); }
     else if (act === 'stats') { ui.stats = id; render(); }
     else if (act === 'fallos-ok') { LS.set('fallosVistos', +id); render(); }
@@ -1485,6 +1518,11 @@
     else if (t.id === 'f-hasta') { ui.hasta = t.value; render(); }
   });
 
+  // Recuerda las categorías desplegadas en Estadísticas aunque se repinte la vista («toggle» no burbujea)
+  document.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d.classList && d.classList.contains('hcat') && d.closest('#app')) ui.statsCats[d.dataset.cat] = d.open;
+  }, true);
   document.addEventListener('keydown', function (e) {
     if (e.target.id === 'l-pass' && e.key === 'Enter') { desbloquear(); return; }
     if (e.target.id === 'w-clave' && e.key === 'Enter') { conectar($('#w-url').value, $('#w-clave').value); return; }
