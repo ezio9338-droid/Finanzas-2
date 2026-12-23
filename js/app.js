@@ -148,6 +148,8 @@
     return f && f.icono ? f.icono : '';
   }
   function lineaPrev(clave) {
+    var enCiclo = C.previsionCiclo(V, hoy()).filter(function (l) { return l.clave === clave; })[0];
+    if (enCiclo) return enCiclo;
     var mes = C.mesDe(hoy());
     if (clave.indexOf('fijo:') === 0) mes = clave.split(':')[2].slice(0, 7);
     else (V.previsiones || []).forEach(function (p) { if ('prev:' + p.id === clave) mes = p.mes; });
@@ -205,8 +207,8 @@
 
   // ---------- Santander ----------
   function vistaSantander() {
-    var t = hoy(), mes = C.mesDe(t), rp = C.resumenPrevision(V, mes, t), ds = C.deudas(V), deben = C.totalMeDeben(V);
-    var h = '<div class="title"><span>' + nombreMes(mes) + '</span>' + pillHTML() + '</div>' + avisosGenerales();
+    var t = hoy(), ci = C.cicloActual(V, t), mes = ci.mes, rp = C.resumenCiclo(V, t), ds = C.deudas(V), deben = C.totalMeDeben(V);
+    var h = '<div class="title"><span>' + nombreMes(C.mesDe(t)) + '</span>' + pillHTML() + '</div>' + avisosGenerales();
     h += '<div class="hero"><span class="label">Santander · saldo real</span><span class="big amt">' + fmt(rp.saldo) + '</span>' +
       '<div class="sub"><span>Te quedaría</span><b class="amt">' + fmt(rp.quedaria) + '</b></div></div>';
     if (deben > 0) h += '<button class="debts" data-act="ir" data-id="deudas"><span>Te ' + (ds.length === 1 ? 'debe ' + esc(ds[0].persona) : 'deben ' + ds.length + ' personas') + '</span><b class="amt">' + fmt(deben) + '</b></button>';
@@ -216,21 +218,21 @@
 
     var viejas = C.partidasSinPagar(V, mes);
     if (viejas.length) {
-      var mesesV = viejas.map(function (p) { return C.nombreMes(p.mes); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' y ');
-      h += '<div class="alert">📌<div class="grow">Tienes <b class="k">' + viejas.length + (viejas.length === 1 ? ' partida' : ' partidas') + '</b> de ' + mesesV + ' sin marcar (' +
+      h += '<div class="alert">📌<div class="grow">Tienes <b class="k">' + viejas.length + (viejas.length === 1 ? ' partida' : ' partidas') + '</b> de antes de la última nómina sin marcar (' +
         fmt(viejas.reduce(function (a, p) { return a + estadoPrev(p).restante; }, 0)) + '): ' + viejas.map(function (p) { return esc(p.concepto); }).join(', ') + '.' +
-        '<div><button class="link" data-act="prev-mover">Pasarlas a ' + C.nombreMes(mes) + '</button> · <button class="link" data-act="prev-borrar-viejas">Borrarlas</button></div></div></div>';
+        '<div><button class="link" data-act="prev-mover">' + (viejas.length === 1 ? 'Pasarla' : 'Pasarlas') + ' a esta previsión</button> · <button class="link" data-act="prev-borrar-viejas">' + (viejas.length === 1 ? 'Borrarla' : 'Borrarlas') + '</button></div></div></div>';
     }
     var pend = rp.lineas.filter(function (l) { return !l.hecho; }), hechas = rp.lineas.filter(function (l) { return l.hecho; });
-    h += '<div class="card"><h3>Previsión del mes <span class="amt">' + (pend.length ? fmt(rp.pendiente) + ' pendientes' : 'todo pagado') + '</span></h3>';
-    if (!rp.lineas.length) h += '<div class="empty">Añade lo que prevés gastar este mes.</div>';
+    h += '<div class="card"><h3>' + (ci.ini ? 'Previsión desde el ' + fCorta(ci.ini) : 'Previsión') + ' <span class="amt">' + (pend.length ? fmt(rp.pendiente) + ' pendientes' : 'todo pagado') + '</span></h3>';
+    if (!rp.lineas.length) h += '<div class="empty">Añade lo que prevés gastar hasta la próxima nómina.</div>';
     h += pend.map(filaPrev).join('');
     if (hechas.length) {
       var totalH = hechas.reduce(function (a, l) { return a + l.gastado; }, 0);
       h += '<details class="done-list"><summary>Ya pagados (' + hechas.length + ') · ' + fmt(totalH) + '</summary>' + hechas.map(filaPrev).join('') + '</details>';
     }
     var futuras = (V.previsiones || []).filter(function (p) { return p.mes > mes; });
-    if (futuras.length) h += '<p class="note" style="margin:8px 16px 0">📅 Ya tienes ' + futuras.length + (futuras.length === 1 ? ' partida prevista' : ' partidas previstas') + ' para ' + C.nombreMes(C.mesSig(mes)) + (futuras.some(function (p) { return p.mes > C.mesSig(mes); }) ? ' y después' : '') + ' (' + fmt(futuras.reduce(function (a, p) { return a + C.num(p.importe); }, 0)) + '). Aparecerán aquí ese mes.</p>';
+    if (futuras.length) h += '<p class="note" style="margin:8px 16px 0">📅 ' + (futuras.length === 1 ? 'Hay 1 partida' : 'Hay ' + futuras.length + ' partidas') + ' para después de la próxima nómina (' + fmt(futuras.reduce(function (a, p) { return a + C.num(p.importe); }, 0)) + ').</p>';
+    if (C.cicloPendiente(V, t)) h += '<button class="addrow" data-act="ciclo">💶 Ya has cobrado: empezar la previsión nueva</button>';
     h += '<button class="addrow" data-act="partida-nueva">＋ Añadir partida</button></div>';
 
     var ult = V.movimientos.slice().sort(ordenMovs).slice(0, 5);
@@ -635,6 +637,7 @@
         setTimeout(function () { el.remove(); }, 200);
       } else el.remove();
       render();
+      if (el._o && el._o.alCerrar) el._o.alCerrar();
     }
     document.body.style.overflow = '';
   }
@@ -695,21 +698,21 @@
       f = { id: '', tipo: 'gasto', cat: '', sub: '', concepto: '', importe: '', fecha: t, compartido: false, miParte: '', personas: [], salda: '', dir: 'st', previsto: '', prevImporte: '', devuelto: '', fechaDevuelto: '', pendOn: false, devolPend: '', fechaDevolPend: '' };
       for (var k in (preset || {})) f[k] = preset[k];
     }
+    f.abreCiclo = !!(m && (C.marcaCiclo(m) || {}).abre);
     if (f.compartido && !f.personas.length) f.personas.push({ nombre: '', importe: '' });
     // Un pago que llevaba aparte lo que sobró («Redondeo de …»): se edita como un solo importe.
     var extraPrevio = f.id ? mov(f.id + '-extra') : null;
     if (extraPrevio) { f.importe = aInput(C.r2(C.num(f.importe) + C.num(extraPrevio.importe))); f.sobra = 'quedo'; }
 
-    /** Partidas a las que se puede apuntar este gasto: las del mes de su fecha y las añadidas a mano para el siguiente. */
+    /** Partidas a las que se puede apuntar este gasto: las de la previsión actual y las que quedaron sin marcar de antes. */
     function opcionesPrev() {
-      var mesF = C.mesDe(f.fecha || t), sig = C.mesSig(mesF);
-      var ls = C.prevision(V, mesF, t).concat(C.prevision(V, sig, t).filter(function (l) { return l.origen === 'prev'; }))
-        .filter(function (l) { return !l.esAhorro && !l.hecho && l.clave !== f.previsto; });
+      var viejas = C.partidasSinPagar(V, C.cicloActual(V, t).mes).map(function (p) { return { clave: 'prev:' + p.id, concepto: p.concepto, cat: p.cat, restante: estadoPrev(p).restante, vieja: true }; });
+      var ls = C.previsionCiclo(V, t).concat(viejas).filter(function (l) { return !l.esAhorro && !l.hecho && l.clave !== f.previsto; });
       ls = ls.filter(function (l) { return f.cat && l.cat === f.cat; }).concat(ls.filter(function (l) { return !f.cat || l.cat !== f.cat; }));
       var h = '<option value="">Ninguna</option>', act = f.previsto ? lineaPrev(f.previsto) : null;
       if (f.previsto) h += '<option value="' + esc(f.previsto) + '" selected>' + esc(act ? act.concepto : 'Partida ya borrada') + (act && !act.hecho ? ' · quedan ' + fmt(act.restante) : '') + '</option>';
       return h + ls.map(function (l) {
-        return '<option value="' + esc(l.clave) + '">' + esc(l.concepto) + (l.origen === 'prev' && l.ref.mes !== mesF ? ' (' + C.nombreMes(l.ref.mes) + ')' : '') + ' · quedan ' + fmt(l.restante) + '</option>';
+        return '<option value="' + esc(l.clave) + '">' + esc(l.concepto) + (l.vieja ? ' (anterior)' : '') + ' · quedan ' + fmt(l.restante) + '</option>';
       }).join('');
     }
     function pintar() {
@@ -775,11 +778,21 @@
         if (f.pendOn) h += '<p class="note">Aparecerá en Deudas como recordatorio. Cuando llegue el dinero, márcalo allí y se descontará de este gasto.</p>' + avisoServidor();
         h += '<datalist id="dl-personas">' + C.personasConocidas(V).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
       }
+      if (m && C.esNomina(m) && f.tipo === 'ingreso' && f.cat === 'Nómina' && f.sub !== 'Paga extra' && cicloPropio().puede) {
+        h += '<div class="field"><div class="frow"><span>Con ella empieza una previsión nueva</span>' + sw(f.abreCiclo, 'toggle-ciclo', 'aria-label="Con esta nómina empieza una previsión nueva"') + '</div></div>';
+      }
       h += '<p class="hint" data-err>' + esc(pista()) + '</p>';
       if (f.deboId) h += '<p class="note">Al guardar, se quitará de tu lista «Debo». Si cancelas, se queda donde estaba.</p>';
       if (f.previsto && f.tipo === 'transferencia') h += '<p class="note">Viene de la previsión del mes' + (f.prevImporte !== '' ? ' (previsto ' + fmt(f.prevImporte) + ')' : '') + '.</p>';
       if (f.id) h += '<button class="btn block danger" data-act="borrar-mov">Borrar movimiento</button>';
       return h;
+    }
+    /** De una nómina ya guardada: {mes: ciclo que empieza o empezaría con ella, sin: ciclo que habría sin ella, puede: si cambiarlo afecta a la previsión actual}. */
+    function cicloPropio() {
+      var c = C.marcaCiclo(m), act = C.cicloActual(V, t).mes, abre = !!(c && c.abre), mes = abre ? c.mes : C.cicloDeNomina(m.fecha), sin = '';
+      if (c && !abre) sin = c.mes;
+      else V.movimientos.forEach(function (x) { var o = x.id !== m.id && C.marcaCiclo(x); if (o && o.mes > sin) sin = o.mes; });
+      return { mes: mes, sin: sin || C.mesAnt(mes), puede: abre ? mes === act : mes > act };
     }
     function placeholderConcepto() {
       if (f.tipo === 'transferencia') return f.dir === 'st' ? 'Ahorro ' + C.nombreMes(C.mesDe(f.fecha || t)) : 'Traspaso a Santander';
@@ -840,7 +853,6 @@
           if (lp && !f.cat && lp.cat) { f.cat = lp.cat; f.sub = lp.sub || ''; }
           repintar(body, pintar()); return;
         }
-        if (el.dataset.f === 'fecha') { f.fecha = el.value; var sp = $('[data-prev]', body); if (sp) sp.innerHTML = opcionesPrev(); }
         if (el.dataset.f) {
           f[el.dataset.f] = el.value; actualizarPista();
           // Al terminar de escribir, muestra u oculta la elección de qué hacer con lo que sobra.
@@ -852,7 +864,7 @@
         var s = e.target.closest('[data-set]'), a = e.target.closest('[data-act]');
         if (s) {
           var k = s.dataset.set, v = s.dataset.v;
-          if (k === 'tipo' && f.tipo !== v) { if (m && m.tipo === 'transferencia') { f.previsto = v === m.tipo ? m.previsto || '' : ''; f.prevImporte = f.previsto ? m.prevImporte : ''; } f.tipo = v; f.cat = ''; f.sub = ''; }
+          if (k === 'tipo' && f.tipo !== v) { if (m && m.tipo !== 'gasto') { f.previsto = v === m.tipo ? m.previsto || '' : ''; f.prevImporte = f.previsto ? m.prevImporte : ''; } f.tipo = v; f.cat = ''; f.sub = ''; }
           else if (k === 'cat') { f.cat = v; f.sub = ''; }
           else if (k === 'sub') f.sub = f.sub === v ? '' : v;
           else if (k === 'salda') { f.salda = v; var d = C.deudas(V).filter(function (x) { return C.clavePersona(x.persona) === C.clavePersona(v); })[0]; if (d && !f.importe) f.importe = aInput(d.pendiente); }
@@ -862,6 +874,7 @@
         if (!a) return;
         var act = a.dataset.act;
         if (act === 'toggle-comp') { f.compartido = !f.compartido; if (f.compartido && !f.personas.length) f.personas.push({ nombre: '', importe: '' }); }
+        else if (act === 'toggle-ciclo') { f.abreCiclo = !f.abreCiclo; f.cicloCambiado = true; }
         else if (act === 'toggle-salda') { if (f.salda || f.saldaOn) { f.salda = ''; f.saldaOn = false; } else f.saldaOn = true; }
         else if (act === 'toggle-pend') {
           f.pendOn = !f.pendOn;
@@ -909,6 +922,10 @@
       }
       // Un ingreso no gasta previsión, y al cambiar un gasto a transferencia (o al revés) deja de valer la que tenía
       if (f.tipo === 'ingreso' || (f.tipo === 'transferencia' && !(m && m.tipo === 'transferencia'))) { m2.previsto = ''; m2.prevImporte = ''; }
+      // La nómina recuerda qué ciclo de previsión empieza con ella (o en cuál se queda, si es nueva y aún no se ha decidido)
+      var esNom = C.esNomina(m2), nominaNueva = esNom && !(m && C.esNomina(m));
+      if (nominaNueva) m2.previsto = 'prev:sigue-' + C.cicloActual(V, t).mes;
+      else if (esNom) m2.previsto = f.cicloCambiado ? (f.abreCiclo ? 'prev:ciclo-' + cicloPropio().mes : 'prev:sigue-' + cicloPropio().sin) : m.previsto || '';
       if (!m2.concepto) m2.concepto = f.sub || f.cat;
       if (f.tipo === 'gasto' && f.pendOn) {
         var pend = C.r2(C.num(f.devolPend));
@@ -955,11 +972,42 @@
       cerrarHoja(true);
       commit(ops);
       toast(f.deboId ? 'Apuntado y quitado de «Debo»' : nuevo ? 'Apuntado' : 'Guardado');
-      if (nuevo && m2.tipo === 'ingreso' && m2.cat === 'Nómina') {
-        var ah = C.prevision(V, C.mesDe(hoy()), hoy()).filter(function (l) { return l.esAhorro && !l.hecho; })[0];
-        if (ah) setTimeout(function () { abrirMarcar(ah, '¿Transfieres ya el ahorro a Trade Republic?'); }, 400);
-      }
+      if (nominaNueva) setTimeout(function () {
+        var cp = V && !hoja ? C.cicloPendiente(V, hoy()) : null;
+        if (cp && cp.mov.id === m2.id) abrirCiclo(cp, preguntarAhorro); else preguntarAhorro();
+      }, 400);
     }
+  }
+
+  // ---------- Empezar la previsión de un ciclo nuevo (al cobrar) ----------
+  function preguntarAhorro() {
+    if (!V || hoja) return;
+    var ah = C.previsionCiclo(V, hoy()).filter(function (l) { return l.esAhorro && !l.hecho; }).pop();
+    if (ah) abrirMarcar(ah, '¿Transfieres ya el ahorro a Trade Republic?');
+  }
+  /** cp: {mov: nómina, mes: ciclo que empieza}. `despues` se llama al cerrar, se acepte o no. */
+  function abrirCiclo(cp, despues) {
+    var t = hoy(), nom = clone(cp.mov); nom.previsto = 'prev:ciclo-' + cp.mes; nom.prevImporte = '';
+    var op = { op: 'mov', mov: nom }, W = C.aplicarOps(clone(V), [op]);
+    var nuevas = C.previsionCiclo(W, t).filter(function (l) { return !l.esAhorro && !l.hecho; }), claves = nuevas.map(function (l) { return l.clave; });
+    var fuera = C.previsionCiclo(V, t).filter(function (l) { return !l.esAhorro && !l.hecho && l.origen === 'fijo' && claves.indexOf(l.clave) < 0; });
+    var viejas = C.partidasSinPagar(W, cp.mes);
+    var lista = function (ls) { return ls.map(function (l) { return '<div class="mline" style="padding:4px 0"><span>' + esc(l.concepto) + (l.fecha ? ' <small class="mut">' + fCorta(l.fecha) + '</small>' : '') + '</span><b class="amt">' + fmt(l.restante) + '</b></div>'; }).join(''); };
+    abrirHoja({
+      titulo: 'Previsión nueva', guardar: '',
+      html: '<p>Has cobrado. ¿Pongo ya las previsiones hasta la próxima nómina?</p>' +
+        (nuevas.length ? '<div class="card"><div class="pad" style="padding-top:10px">' + lista(nuevas) + '<div class="mline" style="padding:8px 0 0"><b>Total</b><b class="amt">' + fmt(nuevas.reduce(function (a, l) { return a + l.restante; }, 0)) + '</b></div></div></div>' : '') +
+        (fuera.length ? '<div class="alert">⏰<div class="grow"><b class="k">Sin marcar de la anterior</b>: ' + fuera.map(function (l) { return esc(l.concepto) + ' (' + fmt(l.restante) + ')'; }).join(', ') + '. Dejarán de salir. Si ya los has pagado, pulsa «Ahora no» y márcalos antes.</div></div>' : '') +
+        (viejas.length ? '<p class="note" style="margin:0">También quedan sin marcar: ' + viejas.map(function (p) { return esc(p.concepto); }).join(', ') + '. Después podrás pasarlas a la nueva o borrarlas.</p>' : '') +
+        '<button class="btn primary block" data-act="si">Sí, empezar la previsión nueva</button><button class="btn block" data-act="no">Ahora no</button>' +
+        '<p class="note" style="margin:0">Si lo dejas para luego, tendrás el botón en Santander, debajo de la previsión.</p>',
+      onClick: function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return;
+        cerrarHoja(true);
+        if (b.dataset.act === 'si') { commit([op]); toast('Previsión nueva lista'); }
+      },
+      alCerrar: despues ? function () { setTimeout(despues, 400); } : null
+    });
   }
 
   // ---------- Calculadora para sumar varias cantidades ----------
@@ -1002,8 +1050,9 @@
   }
 
   function confirmarBorrado(f) {
+    var mc = C.marcaCiclo(mov(f.id));
     abrirHoja({
-      titulo: 'Borrar movimiento', html: '<p>Se borrará «' + esc(f.concepto || 'movimiento') + '» de ' + fmt(C.num(f.importe)) + (f.previsto ? ' y ese dinero volverá a estar pendiente en la previsión' : '') + '.</p><button class="btn block danger" data-act="si">Borrar</button>',
+      titulo: 'Borrar movimiento', html: '<p>Se borrará «' + esc(f.concepto || 'movimiento') + '» de ' + fmt(C.num(f.importe)) + (mc ? (mc.abre ? ' y la previsión volverá a la que había antes de esta nómina' : '') : f.previsto ? ' y ese dinero volverá a estar pendiente en la previsión' : '') + '.</p><button class="btn block danger" data-act="si">Borrar</button>',
       onClick: function (e) {
         if (!e.target.closest('[data-act="si"]')) return;
         var ops = [{ op: 'borrar', id: f.id }];
@@ -1139,22 +1188,15 @@
     return '<option value="">—</option>' + subs(cat).map(function (s) { return '<option' + (s === sel ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
   }
   function abrirPartida(p) {
-    var t = hoy(), mesAct = C.mesDe(t), mesSig = C.mesSig(mesAct);
-    // Si ya has cobrado la nómina de este mes y estás a final de mes, lo normal es prever el siguiente.
-    var cobrada = V.movimientos.some(function (m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && C.mesDe(m.fecha) === mesAct; });
-    var s = p ? clone(p) : { id: '', mes: cobrada && +t.slice(8) >= 20 ? mesSig : mesAct, concepto: '', importe: '', cat: '', sub: '' };
+    var s = p ? clone(p) : { id: '', mes: C.cicloActual(V, hoy()).mes, concepto: '', importe: '', cat: '', sub: '' };
     s.importe = aInput(s.importe);
     var ep = p ? estadoPrev(p) : null;
     function pintar() {
-      var opciones = [mesAct, mesSig]; if (opciones.indexOf(s.mes) < 0) opciones.unshift(s.mes);
-      return '<div class="seg">' + opciones.map(function (m) {
-          return '<button class="' + (s.mes === m ? 'on' : '') + '" data-mes="' + m + '">' + cap(C.nombreMes(m)) + '</button>';
-        }).join('') + '</div>' +
-        '<div class="field"><div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(s.concepto) + '" placeholder="Ej.: Cena cumpleaños" maxlength="80"></div>' +
+      return '<div class="field"><div class="frow"><span class="k">Concepto</span><input data-f="concepto" value="' + esc(s.concepto) + '" placeholder="Ej.: Cena cumpleaños" maxlength="80"></div>' +
         '<div class="frow"><span class="k">Importe previsto</span><input class="big amt" data-f="importe" inputmode="decimal" placeholder="0,00 €" value="' + esc(s.importe) + '"></div>' +
         '<div class="frow"><span class="k">Categoría</span><select data-f="cat">' + opcionesCat('gasto', s.cat, 'Elegir…') + '</select></div>' +
         (s.cat && subs(s.cat).length ? '<div class="frow"><span class="k">Subcategoría</span><select data-f="sub">' + opcionesSub(s.cat, s.sub) + '</select></div>' : '') + '</div>' +
-        '<p class="hint" data-err>Para ' + C.nombreMes(s.mes) + '. Cuando ocurra, marca el interruptor y corrige el importe real. Si lo gastas poco a poco, apunta cada compra con ＋ y elige esta partida en «Previsión».</p>' +
+        '<p class="hint" data-err>Cuando ocurra, marca el interruptor y corrige el importe real. Si lo gastas poco a poco, apunta cada compra con ＋ y elige esta partida en «Previsión».</p>' +
         (ep && ep.pagos.length ? '<h3 class="label" style="margin:0 6px">Llevas ' + fmt(ep.gastado) + (ep.hecho ? '' : ' · quedan ' + fmt(ep.restante)) + '</h3>' + listaPagos(ep.pagos) : '') +
         (s.id ? '<button class="btn block danger" data-act="borrar">Borrar partida</button>' : '');
     }
@@ -1166,8 +1208,6 @@
         if (k === 'cat' && e.type === 'change') { s.sub = ''; repintar(body, pintar()); }
       },
       onClick: function (e) {
-        var bm = e.target.closest('[data-mes]');
-        if (bm) { s.mes = bm.dataset.mes; repintar(body, pintar()); return; }
         var be = e.target.closest('[data-act="editar"]');
         if (be) { abrirMovimiento(mov(be.dataset.id)); return; }
         if (e.target.closest('[data-act="borrar"]')) { cerrarHoja(true); commit(opsBorrarPartida(p)); toast('Partida borrada'); }
@@ -1178,7 +1218,7 @@
         if (!(imp > 0)) return error(body, 'Escribe el importe previsto.');
         cerrarHoja(true);
         commit([{ op: 'prev', prev: { id: s.id || C.uid(), mes: s.mes, concepto: s.concepto.trim(), importe: imp, cat: s.cat, sub: s.sub } }]);
-        toast(s.mes === mesAct ? 'Partida guardada' : 'Partida guardada para ' + C.nombreMes(s.mes));
+        toast('Partida guardada');
       }
     });
   }
@@ -1303,7 +1343,7 @@
         '<div class="frow"><span class="k">Último pago</span><input type="date" data-f="desde" value="' + esc(s.desde) + '"></div>';
       h += '<div class="frow"><span>Activo</span>' + sw(s.activo !== false, 'toggle-activo') + '</div></div>' +
         (modo() === 'online' && sync.version && sync.version < 2 ? '<p class="hint bad">Para que el emoji se guarde, actualiza el Apps Script (Code.gs y Core.gs) y publica una versión nueva.</p>' : '') +
-        '<p class="hint" data-err>' + (s.frecuencia === 'sin' ? 'Aparecerá cada mes en la previsión, sin aviso de retraso.' : 'Si pasan 2 días del día previsto sin marcarlo, verás un aviso.') + ' Desactívalo para pausarlo.</p>' +
+        '<p class="hint" data-err>' + (s.frecuencia === 'sin' ? 'Aparecerá en cada previsión, de nómina a nómina, sin aviso de retraso.' : 'Si pasan 2 días del día previsto sin marcarlo, verás un aviso.') + ' Desactívalo para pausarlo.</p>' +
         (s.id ? '<button class="btn block danger" data-act="borrar">Borrar gasto fijo</button>' : '');
       return h;
     }
@@ -1514,16 +1554,17 @@
     else if (act === 'marcar') { var l = lineaPrev(a.dataset.k); if (l) abrirMarcar(l); }
     else if (act === 'desmarcar') { var l2 = lineaPrev(a.dataset.k); if (l2 && l2.hecho) abrirDesmarcar(l2); }
     else if (act === 'partida') { var p = (V.previsiones || []).filter(function (x) { return x.id === id; })[0]; if (p) abrirPartida(p); }
+    else if (act === 'ciclo') { var cp = C.cicloPendiente(V, hoy()); if (cp) abrirCiclo(cp, preguntarAhorro); }
     else if (act === 'partida-nueva') abrirPartida(null);
     else if (act === 'prev-mover') {
-      var mAct = C.mesDe(hoy()), vs = C.partidasSinPagar(V, mAct);
+      var mAct = C.cicloActual(V, hoy()).mes, vs = C.partidasSinPagar(V, mAct);
       commit(vs.map(function (p) { var q = clone(p); q.mes = mAct; return { op: 'prev', prev: q }; }));
-      toast(vs.length + (vs.length === 1 ? ' partida pasada' : ' partidas pasadas') + ' a ' + C.nombreMes(mAct));
+      toast(vs.length + (vs.length === 1 ? ' partida pasada' : ' partidas pasadas') + ' a esta previsión');
     }
     else if (act === 'prev-borrar-viejas') {
-      var vb = C.partidasSinPagar(V, C.mesDe(hoy()));
+      var vb = C.partidasSinPagar(V, C.cicloActual(V, hoy()).mes);
       abrirHoja({
-        titulo: 'Borrar partidas', html: '<p>Se quitarán ' + vb.length + (vb.length === 1 ? ' partida' : ' partidas') + ' sin marcar de meses anteriores: ' + vb.map(function (p) { return esc(p.concepto); }).join(', ') + '. Las compras que ya apuntaste no se borran.</p><button class="btn block danger" data-act="si">Borrar</button>',
+        titulo: 'Borrar partidas', html: '<p>Se quitarán ' + vb.length + (vb.length === 1 ? ' partida' : ' partidas') + ' sin marcar de antes de la última nómina: ' + vb.map(function (p) { return esc(p.concepto); }).join(', ') + '. Las compras que ya apuntaste no se borran.</p><button class="btn block danger" data-act="si">Borrar</button>',
         onClick: function (e) { if (e.target.closest('[data-act="si"]')) { cerrarHoja(true); commit(vb.map(function (p) { var ev = estadoPrev(p); return ev.pagos.length ? opCerrarPartida(ev.pagos, p.importe) : { op: 'borrarPrev', id: p.id }; })); toast('Borradas'); } }
       });
     }

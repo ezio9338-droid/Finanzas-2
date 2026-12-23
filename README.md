@@ -3,7 +3,7 @@
 App web (PWA) de finanzas personales para iPhone. Guarda los datos en una hoja de Google con Apps Script.
 
 - **Santander:** saldo real y **lo que te quedaría** tras restar lo que aún falta por pagar de la previsión del mes.
-- **Previsión del mes:** gastos fijos preconfigurados más partidas que añades a mano. Las marcas con un interruptor cuando ocurren, corriges el importe real y se apunta el movimiento.
+- **Previsión de nómina a nómina:** al apuntar la nómina, la app pregunta si pone ya las previsiones hasta la siguiente. Son gastos fijos preconfigurados más partidas que añades a mano. Las marcas con un interruptor cuando ocurren, corriges el importe real y se apunta el movimiento.
 - **Gastos fijos** no automáticos: día del mes, cada X días (gimnasio) o sin día fijo. Si uno con día pasa 2 días sin marcarse, aparece un aviso.
 - **Movimientos:** gasto, ingreso o transferencia, con categoría, concepto, cantidad y fecha. Buscador por concepto y filtros de fecha, con el total de lo filtrado.
 - **Gastos compartidos:** pagas 200 € y tu parte son 20 €. El saldo baja 200 €, en las estadísticas solo cuentan 20 € y cada persona queda debiéndote su parte.
@@ -90,10 +90,10 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 | Devuelvo una compra y espero el dinero | Abre el gasto y activa **📦 Lo he devuelto, espero el dinero** (pon cuánto te tienen que devolver: todo o una parte). Aparece en **Deudas → Devoluciones pendientes**. |
 | Me devuelven una compra | En **Deudas → Devoluciones pendientes**, activa la devolución. No se crea un movimiento nuevo: la compra original pasa a costar lo neto (en su mes) y el saldo sube el día de la devolución. |
 | Pagar algo que debo | En **Deudas → Debo**, activa su interruptor: se abre el gasto ya relleno (concepto e importe). Elige la categoría y guarda; entonces sale de la lista. Si cancelas, se queda. |
-| Cobrar la nómina | **＋ → Ingreso → Nómina**. Después la app ofrece marcar el ahorro del mes. |
-| Pagar un gasto fijo o una partida | Activa su interruptor en **Previsión del mes**, corrige el importe si hace falta y pulsa **Marcar como pagado**. |
+| Cobrar la nómina | **＋ → Ingreso → Nómina**. Después la app pregunta si empieza la previsión nueva y ofrece marcar el ahorro del mes. Si pulsas **Ahora no**, queda un botón debajo de la previsión. Para deshacerlo, abre la nómina y desactiva **Con ella empieza una previsión nueva**. |
+| Pagar un gasto fijo o una partida | Activa su interruptor en la **Previsión**, corrige el importe si hace falta y pulsa **Marcar como pagado**. |
 | Gastar una partida poco a poco | Al apuntar cada compra con **＋**, elige la partida en **📌 Previsión**: se descuenta sola y el resto sigue pendiente. También puedes activar su interruptor y pulsar **Es solo una parte**. |
-| Preparar la previsión del mes | En Santander, **＋ Añadir partida** (por ejemplo, «Cena invitación, 100 €»). |
+| Preparar la previsión | En Santander, **＋ Añadir partida** (por ejemplo, «Cena invitación, 100 €»). |
 | Pasar dinero entre cuentas | **＋ → Transferencia**, en un sentido o en el otro. Las transferencias a Trade Republic cuentan como aportación de ese mes. |
 | Confirmar los intereses | En **Ahorro**, a partir del día 1, activa el interruptor del mes anterior y corrige el importe si no coincide. |
 | Verificar el ahorro de un mes | En **Ahorro**, en el mes correspondiente: **✓ Cumplido** o **✗ No**. |
@@ -105,11 +105,13 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 
 ```
 Saldo Santander = saldo inicial + ingresos − gastos ± transferencias
-Te quedaría     = saldo Santander − (lo que queda por gastar de los fijos y partidas del mes sin marcar)
+Te quedaría     = saldo Santander − (lo que queda por gastar de los fijos y partidas de la previsión sin marcar)
                   (el ahorro a Trade Republic no se resta: aparece al apuntar la nómina, para marcarlo)
 Trade Republic  = saldo inicial + aportaciones − retiradas + intereses confirmados
 ```
 
+- La previsión va de nómina a nómina: cada gasto fijo entra en el ciclo en el que cae su día. El ciclo se guarda en la propia nómina (columna «Partida de previsión»: `prev:ciclo-2027-01`). Hasta la primera nómina apuntada así, va por mes natural.
+- Las estadísticas, el ahorro y **Meses anteriores** van por meses naturales.
 - Un gasto compartido baja el saldo por el total, pero en las estadísticas solo cuenta tu parte.
 - Los intereses de un mes se pagan el día 1 del siguiente y aparecen en la fila del mes en que se generaron.
 

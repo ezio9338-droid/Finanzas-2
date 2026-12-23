@@ -184,22 +184,67 @@ var HuchaCore = (function () {
     return { pagos: pagos, gastado: gastado, restante: fin ? 0 : restante, hecho: fin ? pagos[pagos.length - 1] : null };
   }
 
+  // ---------- Ciclos de la previsión (de nómina a nómina) ----------
+  // Cada ciclo se identifica con un mes («2027-01» = el que empieza con la nómina de finales de diciembre).
+  // Lo decide la propia nómina, en su campo `previsto`: «prev:ciclo-AAAA-MM» si con ella empieza ese ciclo,
+  // o «prev:sigue-AAAA-MM» si se apuntó pero se sigue en el que había. Sin ninguna marca, el ciclo es el mes natural.
+  /** Una nómina que puede empezar un ciclo (la paga extra no). */
+  function esNomina(m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && m.sub !== 'Paga extra' && !m.pagaDeuda; }
+  function marcaCiclo(m) {
+    var x = esNomina(m) && /^prev:(ciclo|sigue)-(\d{4}-\d{2})$/.exec(String(m.previsto || ''));
+    return x ? { abre: x[1] === 'ciclo', mes: x[2] } : null;
+  }
+  /** Ciclo que abriría una nómina: el mes siguiente si se cobra en la segunda mitad del mes; si no, el suyo. */
+  function cicloDeNomina(fecha) { return +fecha.slice(8, 10) >= 15 ? mesSig(mesDe(fecha)) : mesDe(fecha); }
+  /** {mes, ini (fecha de la nómina que lo abrió, o '' si va por mes natural), fin (primer día que ya no entra)} */
+  function cicloActual(st, hoy) {
+    var mes = '', ini = '';
+    (st.movimientos || []).forEach(function (m) { var c = marcaCiclo(m); if (c && c.mes > mes) mes = c.mes; });
+    if (!mes) return { mes: mesDe(hoy), ini: '', fin: '' };
+    st.movimientos.forEach(function (m) { var c = marcaCiclo(m); if (c && c.abre && c.mes === mes && (!ini || m.fecha < ini)) ini = m.fecha; });
+    if (!ini) return { mes: mes, ini: '', fin: '' };
+    // La próxima nómina se espera al mes; si se retrasa, el ciclo se alarga hasta hoy.
+    var sig = mesSig(mesDe(ini)), fin = sig + '-' + pad(Math.min(+ini.slice(8), +finDeMes(sig).slice(8))), man = addDays(hoy, 1);
+    return { mes: mes, ini: ini, fin: fin > man ? fin : man };
+  }
+  /** Nómina ya apuntada que podría empezar un ciclo nuevo: {mov, mes}, o null. */
+  function cicloPendiente(st, hoy) {
+    var act = cicloActual(st, hoy).mes, out = null;
+    (st.movimientos || []).forEach(function (m) {
+      if (!esNomina(m) || m.fecha > hoy) return;
+      var c = cicloDeNomina(m.fecha);
+      if (c > act && (!out || c > out.mes || (c === out.mes && m.fecha > out.mov.fecha))) out = { mov: m, mes: c };
+    });
+    return out;
+  }
+  /** Veces que toca un fijo dentro de un ciclo abierto por una nómina. */
+  function ocurrenciasCiclo(st, f, ciclo) {
+    if (f.tipo === 'ahorro') { // el ahorro va con el mes de la nómina, sea cual sea su día
+      var ms = [];
+      st.movimientos.forEach(function (m) { var x = mesDe(m.fecha); if (esNomina(m) && m.fecha >= ciclo.ini && ms.indexOf(x) < 0) ms.push(x); });
+      return ms.sort().reduce(function (a, x) { return a.concat(ocurrencias(f, x).slice(0, 1).map(function (o) { return { clave: o.clave, fecha: o.fecha, mes: x }; })); }, []);
+    }
+    if (f.frecuencia !== 'dias' && !(f.frecuencia === 'mensual' && f.dia)) return ocurrencias(f, ciclo.mes);
+    return rangoMeses(mesDe(ciclo.ini), mesDe(ciclo.fin)).reduce(function (a, x) { return a.concat(ocurrencias(f, x)); }, [])
+      .filter(function (o) { return o.fecha >= ciclo.ini && o.fecha < ciclo.fin; });
+  }
+
   /**
-   * Previsión de un mes: fijos que tocan + partidas manuales.
+   * Previsión de un mes (o, si se pasa `ciclo`, de ese ciclo entre nóminas): fijos que tocan + partidas manuales.
    * Cada línea: {clave, origen ('fijo'|'prev'), ref, concepto, importe, cat, sub, fecha, esAhorro, retrasado} y lo de estadoPartida: pagos, gastado, restante, hecho (mov|null)
    */
-  function prevision(st, mes, hoy) {
+  function prevision(st, mes, hoy, ciclo) {
     var h = pagosPrevistos(st), out = [];
     function poner(l) { var e = estadoPartida(h[l.clave], l.importe, l.esAhorro); for (var k in e) l[k] = e[k]; out.push(l); return l; }
     // El ahorro solo aparece cuando ya se ha apuntado la nómina del mes (o si ya está hecho).
-    var hayNomina = (st.movimientos || []).some(function (m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && mesDe(m.fecha) === mes; });
+    var hayNomina = (st.movimientos || []).some(function (m) { return m.tipo === 'ingreso' && m.cat === 'Nómina' && mesDe(m.fecha) === mes; }), porNomina = ciclo && ciclo.ini;
     (st.fijos || []).slice().sort(function (a, b) { return (+a.orden || 0) - (+b.orden || 0); }).forEach(function (f) {
-      ocurrencias(f, mes).forEach(function (o) {
-        var esAhorro = f.tipo === 'ahorro';
-        if (esAhorro && !h[o.clave] && !hayNomina) return;
+      (porNomina ? ocurrenciasCiclo(st, f, ciclo) : ocurrencias(f, mes)).forEach(function (o) {
+        var esAhorro = f.tipo === 'ahorro', mesA = o.mes || mes;
+        if (esAhorro && !h[o.clave] && !hayNomina && !porNomina) return;
         var l = poner({
-          clave: o.clave, origen: 'fijo', ref: f, icono: f.icono || '', concepto: esAhorro ? 'Ahorro ' + nombreMes(mes) : f.concepto,
-          importe: esAhorro ? objetivoMes(st, mes) : num(f.importe), cat: esAhorro ? 'Ahorro' : f.cat, sub: esAhorro ? 'Trade Republic' : f.sub,
+          clave: o.clave, origen: 'fijo', ref: f, icono: f.icono || '', concepto: esAhorro ? 'Ahorro ' + nombreMes(mesA) : f.concepto,
+          importe: esAhorro ? objetivoMes(st, mesA) : num(f.importe), cat: esAhorro ? 'Ahorro' : f.cat, sub: esAhorro ? 'Trade Republic' : f.sub,
           fecha: o.fecha, esAhorro: esAhorro
         });
         l.retrasado = !esAhorro && !l.hecho && !!o.fecha && !!hoy && diffDays(o.fecha, hoy) >= 2;
@@ -217,15 +262,19 @@ var HuchaCore = (function () {
     return out;
   }
 
-  /** Partidas de la previsión de meses anteriores que no llegaste a marcar (para pasarlas al mes actual). */
+  /** Partidas de la previsión de ciclos anteriores que no llegaste a marcar (para pasarlas al actual). */
   function partidasSinPagar(st, mes) {
     var h = pagosPrevistos(st);
     return (st.previsiones || []).filter(function (p) { return p.mes < mes && !estadoPartida(h['prev:' + p.id], p.importe).hecho; })
       .sort(function (a, b) { return a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0; });
   }
 
-  function resumenPrevision(st, mes, hoy) {
-    var lineas = prevision(st, mes, hoy), pendiente = 0, total = 0;
+  /** Previsión del ciclo en curso, la que se ve en Santander. */
+  function previsionCiclo(st, hoy) { var c = cicloActual(st, hoy); return prevision(st, c.mes, hoy, c); }
+  function resumenCiclo(st, hoy) { var c = cicloActual(st, hoy); return resumenPrevision(st, c.mes, hoy, c); }
+
+  function resumenPrevision(st, mes, hoy, ciclo) {
+    var lineas = prevision(st, mes, hoy, ciclo), pendiente = 0, total = 0;
     // El ahorro a Trade Republic aparece en la lista para marcarlo, pero no se resta de «Te quedaría».
     lineas.forEach(function (l) { if (l.esAhorro) return; total += l.importe; pendiente += l.restante; });
     var s = saldo(st, SANT);
@@ -505,7 +554,7 @@ var HuchaCore = (function () {
     r2: r2, num: num, fmt: fmt, uid: uid, cfg: cfg,
     parteMia: parteMia, devuelto: devuelto, neto: neto, efecto: efecto, saldo: saldo,
     categoriasBase: categoriasBase, icono: icono,
-    ocurrencias: ocurrencias, prevision: prevision, pagosPrevistos: pagosPrevistos, estadoPartida: estadoPartida, cierraPartida: cierraPartida, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
+    ocurrencias: ocurrencias, prevision: prevision, previsionCiclo: previsionCiclo, resumenCiclo: resumenCiclo, cicloActual: cicloActual, cicloPendiente: cicloPendiente, cicloDeNomina: cicloDeNomina, marcaCiclo: marcaCiclo, esNomina: esNomina, pagosPrevistos: pagosPrevistos, estadoPartida: estadoPartida, cierraPartida: cierraPartida, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
     deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, partidasSinPagar: partidasSinPagar, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
     filaAhorro: filaAhorro, interesEstimado: interesEstimado, ahorroMes: ahorroMes, resumenAhorro: resumenAhorro, mesInicio: mesInicio,
     resumenMes: resumenMes, aplicarOps: aplicarOps, estadoEjemplo: estadoEjemplo
