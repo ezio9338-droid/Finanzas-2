@@ -156,6 +156,10 @@ details.done-list .item { border-top: 1px solid var(--line); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--field); border-radius: 10px; padding: 2px; }
 .seg button { border: 0; background: none; padding: 8px 4px; font-size: 14px; color: var(--fg); border-radius: 8px; }
 .seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font-weight: 600; }
+.mesnav { display: flex; justify-content: space-between; align-items: center; }
+.mesnav b { font-size: 17px; }
+.mesnav button { border: 0; background: var(--card); color: var(--acc); width: 44px; height: 44px; border-radius: 50%; font-size: 24px; line-height: 1; box-shadow: var(--shadow); }
+.mesnav button:disabled { opacity: .35; cursor: default; }
 .field { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); }
 .sheet .field { background: var(--field); box-shadow: none; }
 .frow { display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; min-height: 48px; font-size: 15.5px; gap: 10px; }

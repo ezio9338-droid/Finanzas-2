@@ -62,7 +62,7 @@
 
   // ---------------------------------------------------------------- estado
   var snapshot = null, queue = [], V = null;
-  var ui = { tab: 'santander', sub: null, q: '', rango: 'mes', desde: '', hasta: '', limite: 200, stats: 'mes' };
+  var ui = { tab: 'santander', sub: null, q: '', rango: 'mes', desde: '', hasta: '', limite: 200, stats: 'mes', statsMes: '' };
   var sync = { estado: 'idle', ultimo: 0, error: '' }, syncing = false, syncTimer = null;
   var sesion = { url: '', clave: '' }, llave = null, caja = null, seguridad = null;
 
@@ -455,7 +455,10 @@
 
   function vistaStats() {
     var t = hoy(), mes = C.mesDe(t), ini = C.mesInicio(V, t), todos = C.rangoMeses(ini, mes);
-    var sel = ui.stats === 'mes' ? [mes] : ui.stats === 'anio' ? todos.filter(function (m) { return m.slice(0, 4) === mes.slice(0, 4); }) : todos;
+    // Mes que se mira: el elegido con las flechas o, si no hay (o ya no vale), el actual
+    var i = ui.stats === 'mes' ? todos.indexOf(ui.statsMes) : -1, mv = i >= 0 ? todos[i] : mes, pasado = mv !== mes;
+    if (i < 0) i = todos.length - 1;
+    var sel = ui.stats === 'mes' ? [mv] : ui.stats === 'anio' ? todos.filter(function (m) { return m.slice(0, 4) === mes.slice(0, 4); }) : todos;
     var tot = { ingresos: 0, gastos: 0, ahorro: 0, porCategoria: {} };
     sel.forEach(function (m) {
       var r = C.resumenMes(V, m);
@@ -463,9 +466,13 @@
       Object.keys(r.porCategoria).forEach(function (k) { tot.porCategoria[k] = (tot.porCategoria[k] || 0) + r.porCategoria[k]; });
     });
     var tasa = tot.ingresos > 0 ? Math.round(tot.ahorro / tot.ingresos * 100) + ' %' : '—';
-    var h = cabSub('Estadísticas') + '<div class="seg">' + [['mes', 'Este mes'], ['anio', 'Este año'], ['todo', 'Todo']].map(function (o) {
+    var h = cabSub('Estadísticas') + '<div class="seg">' + [['mes', 'Mes'], ['anio', 'Este año'], ['todo', 'Todo']].map(function (o) {
       return '<button class="' + (ui.stats === o[0] ? 'on' : '') + '" data-act="stats" data-id="' + o[0] + '">' + o[1] + '</button>';
     }).join('') + '</div>';
+    if (ui.stats === 'mes') {
+      var flecha = function (m, txt, eti) { return '<button data-act="stats-mes" data-id="' + (m || '') + '" aria-label="' + eti + '"' + (m ? '' : ' disabled') + '>' + txt + '</button>'; };
+      h += '<div class="mesnav">' + flecha(todos[i - 1], '‹', 'Mes anterior') + '<b aria-live="polite">' + nombreMes(mv, true) + '</b>' + flecha(todos[i + 1], '›', 'Mes siguiente') + '</div>';
+    }
     h += '<div class="card"><h3>Resumen</h3><div class="tiles">' +
       '<div class="tile"><div class="k">Ingresos</div><div class="v amt pos">' + fmt(tot.ingresos) + '</div></div>' +
       '<div class="tile"><div class="k">Gastos (tu parte)</div><div class="v amt neg">' + fmt(tot.gastos) + '</div></div>' +
@@ -481,29 +488,29 @@
       '<div class="legend"><span><i style="background:var(--pos)"></i>Ingresos</span><span><i style="background:var(--acc2)"></i>Gastos</span></div></div>';
 
     // El ahorro a Trade no entra en estas cuentas (va en Ahorro), igual que en «Te quedaría».
-    var rp = C.resumenPrevision(V, mes, t), realH = 0, prevH = 0;
+    var rp = C.resumenPrevision(V, mv, t), realH = 0, prevH = 0;
     var gastosPrev = rp.lineas.filter(function (l) { return !l.esAhorro; }), ahorroL = rp.lineas.filter(function (l) { return l.esAhorro; })[0];
     gastosPrev.forEach(function (l) { if (l.hecho) { realH += C.neto(l.hecho); prevH += l.importe; } });
-    var fueraMovs = V.movimientos.filter(function (m) { return m.tipo === 'gasto' && !m.previsto && C.mesDe(m.fecha) === mes && C.parteMia(m) > 0; })
+    var fueraMovs = V.movimientos.filter(function (m) { return m.tipo === 'gasto' && !m.previsto && C.mesDe(m.fecha) === mv && C.parteMia(m) > 0; })
       .sort(function (x, y) { return C.parteMia(y) - C.parteMia(x); });
-    var fuera = C.resumenMes(V, mes).fueraPrevision;
+    var fuera = C.resumenMes(V, mv).fueraPrevision, este = pasado ? 'ese' : 'este', pend = pasado ? 'Sin marcar' : 'Pendiente';
     var filaE = function (izq, sub, der, cls) { return '<div class="mline"><span>' + izq + (sub ? ' <small class="mut">' + sub + '</small>' : '') + '</span><b class="amt' + (cls ? ' ' + cls : '') + '">' + der + '</b></div>'; };
     var expl = '<details class="done-list"><summary>¿De dónde sale?</summary><div class="explica">' +
-      '<p><b>Previsto en total</b> (' + fmt(rp.total) + '): lo que esperabas gastar este mes en tus gastos fijos y en las partidas que añadiste a la previsión.' +
+      '<p><b>Previsto en total</b> (' + fmt(rp.total) + '): lo que esperabas gastar ' + este + ' mes en tus gastos fijos y en las partidas que añadiste a la previsión.' +
       (ahorroL ? ' El ahorro a Trade (' + fmt(ahorroL.importe) + ') no se cuenta aquí: va en la pestaña Ahorro.' : '') + '</p>' +
       '<p><b>Pagado de lo previsto</b> (' + fmt(realH) + '): lo que de verdad pagaste en las partidas ya marcadas. Entre paréntesis, lo que tenías previsto para esas mismas partidas, si no coincide.</p>' +
-      '<p><b>Pendiente</b> (' + fmt(rp.pendiente) + '): lo previsto en las partidas que aún no has marcado.</p>' +
+      '<p><b>' + pend + '</b> (' + fmt(rp.pendiente) + '): lo previsto en las partidas que ' + (pasado ? 'no marcaste' : 'aún no has marcado') + '.</p>' +
       gastosPrev.map(function (l) {
         var real = l.hecho ? C.neto(l.hecho) : null;
-        return filaE(esc(l.concepto), l.hecho ? 'previsto ' + fmt(l.importe) : 'pendiente', l.hecho ? fmt(real) : fmt(l.importe), l.hecho ? '' : 'mut');
+        return filaE(esc(l.concepto), l.hecho ? 'previsto ' + fmt(l.importe) : pend.toLowerCase(), l.hecho ? fmt(real) : fmt(l.importe), l.hecho ? '' : 'mut');
       }).join('') +
-      '<p><b>Gastos fuera de la previsión</b> (' + fmt(fuera) + '): lo que has gastado este mes sin partida en la previsión (solo tu parte, y descontando devoluciones).</p>' +
+      '<p><b>Gastos fuera de la previsión</b> (' + fmt(fuera) + '): lo que ' + (pasado ? 'gastaste' : 'has gastado') + ' ' + este + ' mes sin partida en la previsión (solo tu parte, y descontando devoluciones).</p>' +
       (fueraMovs.length ? fueraMovs.map(function (m) { return filaE(esc(m.concepto || m.sub || m.cat), fCorta(m.fecha), fmt(C.parteMia(m))); }).join('') : '<p class="mut">Ninguno.</p>') +
       '</div></details>';
-    h += '<div class="card"><h3>Previsión de ' + C.nombreMes(mes) + '</h3><table class="data">' +
+    h += '<div class="card"><h3>Previsión de ' + C.nombreMes(mv) + '</h3><table class="data">' +
       '<tr><td>Previsto en total</td><td class="amt">' + fmt(rp.total) + '</td></tr>' +
       '<tr><td>Pagado de lo previsto</td><td class="amt">' + fmt(realH) + (Math.abs(realH - prevH) > 0.004 ? ' <span class="mut">(previsto ' + fmt(prevH) + ')</span>' : '') + '</td></tr>' +
-      '<tr><td>Pendiente</td><td class="amt">' + fmt(rp.pendiente) + '</td></tr>' +
+      '<tr><td>' + pend + '</td><td class="amt">' + fmt(rp.pendiente) + '</td></tr>' +
       '<tr><td>Gastos fuera de la previsión</td><td class="amt">' + fmt(fuera) + '</td></tr></table>' + expl + '</div>';
 
     var ult12 = todos.slice(-12), saldos = ult12.map(function (m) { var f = C.finDeMes(m); return C.saldo(V, TRADE, f > t ? t : f); });
@@ -1407,7 +1414,7 @@
     else if (act === 'demo') entrarDemo();
     else if (act === 'ir') irA(id);
     else if (act === 'exportar') abrirExportar();
-    else if (act === 'sub') { ui.sub = id; render(); window.scrollTo(0, 0); }
+    else if (act === 'sub') { ui.sub = id; if (id === 'stats') ui.statsMes = ''; render(); window.scrollTo(0, 0); }
     else if (act === 'atras') { ui.sub = null; render(); window.scrollTo(0, 0); }
     else if (act === 'editar') { var m = mov(id); if (m) abrirMovimiento(m); }
     else if (act === 'marcar') { var l = lineaPrev(a.dataset.k); if (l) abrirMarcar(l); }
@@ -1446,6 +1453,7 @@
     else if (act === 'cat') abrirCategoria(id);
     else if (act === 'cat-nueva') abrirCategoria(null, id);
     else if (act === 'mes') abrirMes(id);
+    else if (act === 'stats-mes') { ui.statsMes = id; render(); }
     else if (act === 'stats') { ui.stats = id; render(); }
     else if (act === 'fallos-ok') { LS.set('fallosVistos', +id); render(); }
     else if (act === 'guardar-conexion') {
