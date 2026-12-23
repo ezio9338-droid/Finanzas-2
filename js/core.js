@@ -136,8 +136,11 @@ var HuchaCore = (function () {
   // ---------- Gastos fijos y previsión ----------
   function objetivoMes(st, mes) {
     var a = filaAhorro(st, mes);
-    return a && a.objetivo !== '' && a.objetivo != null ? num(a.objetivo) : num(cfg(st, 'objetivoAhorro', 0));
+    if (a && a.objetivo !== '' && a.objetivo != null) return num(a.objetivo);
+    return num(esMesExtra(mes) ? cfg(st, 'objetivoExtra', 2500) : cfg(st, 'objetivoAhorro', 0));
   }
+  /** Junio y diciembre tienen su propio objetivo de ahorro, por la paga extra (`objetivoExtra` en la pestaña Config; 2500 si no está). */
+  function esMesExtra(mes) { return mes.slice(5) === '06' || mes.slice(5) === '12'; }
   function nombreMes(mes) {
     return ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][+mes.slice(5, 7) - 1];
   }
@@ -443,6 +446,34 @@ var HuchaCore = (function () {
     return { meses: meses, aportado: r2(aportado), intereses: r2(intereses), total: saldo(st, TRADE) };
   }
 
+  /**
+   * Un año de ahorro, de enero a diciembre: [{mes, plan, real, objetivo, logrado}].
+   * plan: lo que debería haber en Trade a fin de mes (saldo de partida + objetivos acumulados desde el primer mes de ahorro).
+   * real: saldo a fin de mes (o de hoy). logrado: true/false, o null si el mes no ha acabado. Fuera de rango, null.
+   */
+  function planAhorro(st, hoy, anio) {
+    var ini = resumenAhorro(st, hoy).meses[0].mes, act = mesDe(hoy), desde = cfg(st, 'fechaSaldo', '');
+    var plan = num(cfg(st, 'saldoInicialTrade', 0));
+    // Lo ahorrado en esos meses antes de la fecha del saldo inicial ya está dentro de él: no se cuenta dos veces.
+    (st.movimientos || []).forEach(function (m) {
+      if (m.tipo === 'transferencia' && desde && m.fecha < desde && (m.destino === TRADE ? mesAhorro(m) : mesDe(m.fecha)) >= ini) plan -= efecto(m, TRADE);
+    });
+    var out = [];
+    rangoMeses(ini < anio + '-01' ? ini : anio + '-01', anio + '-12').forEach(function (mes) {
+      var o = { mes: mes, plan: null, real: null, objetivo: objetivoMes(st, mes), logrado: null };
+      if (mes >= ini) {
+        plan += o.objetivo; o.plan = r2(plan);
+        if (mes <= act) {
+          var a = ahorroMes(st, mes, hoy), fin = finDeMes(mes), llega = a.neto >= o.objetivo - 0.004;
+          o.real = saldo(st, TRADE, fin > hoy ? hoy : fin);
+          o.logrado = a.estado ? a.estado === 'si' : llega ? true : a.mesTerminado ? false : null;
+        }
+      }
+      if (mes.slice(0, 4) === anio) out.push(o);
+    });
+    return out;
+  }
+
   // ---------- Estadísticas ----------
   function resumenMes(st, mes) {
     var r = { mes: mes, ingresos: 0, nomina: 0, gastos: 0, ahorro: 0, porCategoria: {}, fueraPrevision: 0, movimientos: 0 };
@@ -554,7 +585,7 @@ var HuchaCore = (function () {
     r2: r2, num: num, fmt: fmt, uid: uid, cfg: cfg,
     parteMia: parteMia, devuelto: devuelto, neto: neto, efecto: efecto, saldo: saldo,
     categoriasBase: categoriasBase, icono: icono,
-    ocurrencias: ocurrencias, prevision: prevision, previsionCiclo: previsionCiclo, resumenCiclo: resumenCiclo, cicloActual: cicloActual, cicloPendiente: cicloPendiente, cicloDeNomina: cicloDeNomina, marcaCiclo: marcaCiclo, esNomina: esNomina, pagosPrevistos: pagosPrevistos, estadoPartida: estadoPartida, cierraPartida: cierraPartida, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes,
+    ocurrencias: ocurrencias, prevision: prevision, previsionCiclo: previsionCiclo, resumenCiclo: resumenCiclo, cicloActual: cicloActual, cicloPendiente: cicloPendiente, cicloDeNomina: cicloDeNomina, marcaCiclo: marcaCiclo, esNomina: esNomina, pagosPrevistos: pagosPrevistos, estadoPartida: estadoPartida, cierraPartida: cierraPartida, resumenPrevision: resumenPrevision, objetivoMes: objetivoMes, esMesExtra: esMesExtra, planAhorro: planAhorro,
     deudas: deudas, totalMeDeben: totalMeDeben, devolucionesPendientes: devolucionesPendientes, mesAhorro: mesAhorro, partidasSinPagar: partidasSinPagar, totalDevolPend: totalDevolPend, personasConocidas: personasConocidas, clavePersona: clavePersona,
     filaAhorro: filaAhorro, interesEstimado: interesEstimado, ahorroMes: ahorroMes, resumenAhorro: resumenAhorro, mesInicio: mesInicio,
     resumenMes: resumenMes, aplicarOps: aplicarOps, estadoEjemplo: estadoEjemplo

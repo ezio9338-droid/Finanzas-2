@@ -10,9 +10,9 @@ App web (PWA) de finanzas personales para iPhone. Guarda los datos en una hoja d
 - **Deudas:** lo que te deben por persona, con pagos parciales: un Bizum salda la deuda sin contar como ingreso. También hay una lista de recordatorios de lo que debes tú.
 - **Ahorro en Trade Republic:**
   - Total = aportaciones + intereses.
-  - Desplegable por años con cada mes: objetivo (1.450 €, editable por mes), lo aportado y los intereses estimados (3 % TAE hasta 50.000 €, 2,25 % por encima, netos del 19 %), que confirmas cuando llegan.
+  - Desplegable por años con cada mes: objetivo (1.450 €; 2.500 € en junio y diciembre por la paga extra; editable por mes), lo aportado y los intereses estimados (3 % TAE hasta 50.000 €, 2,25 % por encima, netos del 19 %), que confirmas cuando llegan.
   - Cada mes tiene un estado: pendiente, cumplido o no cumplido. Si sacas dinero de Trade Republic, la app te avisa.
-- **Estadísticas:** mes a mes (con flechas), este año o todo: gasto por categoría (toca una para ver sus subcategorías), ingresos y gastos por mes, tasa de ahorro, previsto frente a real, evolución de Trade Republic y calendario de meses cumplidos.
+- **Estadísticas:** mes a mes (con flechas), este año o todo: gasto por categoría (toca una para ver sus subcategorías), ingresos y gastos por mes, tasa de ahorro, previsto frente a real, ahorro del año en Trade Republic frente a lo que deberías tener (línea discontinua) y calendario de meses cumplidos.
 - Funciona **sin conexión** y sincroniza al volver la cobertura.
 - **Datos cifrados en el móvil** (AES-256) que se abren con **Face ID**. Ver [Seguridad](#seguridad).
 
@@ -98,7 +98,7 @@ Antes de conectar, puedes pulsar **Probar con datos de ejemplo** para ver la app
 | Pasar dinero entre cuentas | **＋ → Transferencia**, en un sentido o en el otro. Las transferencias a Trade Republic cuentan como aportación de ese mes. |
 | Confirmar los intereses | En **Ahorro**, a partir del día 1, activa el interruptor del mes anterior y corrige el importe si no coincide. |
 | Verificar el ahorro de un mes | En **Ahorro**, en el mes correspondiente: **✓ Cumplido** o **✗ No**. |
-| Cambiar el objetivo de ahorro | En **Ahorro**, toca la cifra «aportado / objetivo» del mes. |
+| Cambiar el objetivo de ahorro | En **Ahorro**, toca la cifra «aportado / objetivo» del mes. El de junio y diciembre se cambia mes a mes, o para siempre añadiendo una fila `objetivoExtra` en la pestaña `Config` de la hoja. |
 | Gastos fijos y categorías | **Más → Gastos fijos** (cada fijo puede tener su propio emoji) y **Más → Categorías**. |
 | Buscar movimientos antiguos | **Santander → Ver todos**: busca por concepto y filtra por fechas. |
 
