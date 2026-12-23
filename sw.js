@@ -1,12 +1,12 @@
 /* Hucha · service worker: la app funciona sin conexión */
 var PREFIJO = 'hucha-cati-';
-var CACHE = PREFIJO + 'v25';
+var CACHE = PREFIJO + 'v26';
 var ARCHIVOS = [
-  './', 'index.html', 'css/app.css?v=25', 'js/core.js?v=25', 'js/vault.js?v=25', 'js/app.js?v=25',
+  './', 'index.html', 'css/app.css?v=26', 'js/core.js?v=26', 'js/vault.js?v=26', 'js/app.js?v=26',
   'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   // Solo borra cachés antiguas de ESTA app (otras apps del mismo dominio tienen las suyas).
@@ -18,7 +18,9 @@ self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   // Red primero (para recibir actualizaciones), caché si no hay conexión.
-  e.respondWith(fetch(req).then(function (res) {
+  // La página se pide siempre revalidando: GitHub Pages deja guardarla 10 minutos y saldría la versión anterior.
+  var red = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(function (r) { return r.redirected ? fetch(req) : r; }) : fetch(req);
+  e.respondWith(red.then(function (res) {
     var copia = res.clone();
     caches.open(CACHE).then(function (c) { c.put(req, copia); });
     return res;
